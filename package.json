@@ -1,21 +1,24 @@
 {
-  "name": "paper-plane-folding-prototype",
-  "version": "0.1.0",
+  "name": "paper-studio",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/dev-all.mjs",
+    "dev": "vite",
     "dev:qr": "node scripts/dev-qr.mjs",
     "build": "tsc && vite build",
-    "preview": "vite preview --host 0.0.0.0"
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "tsx --test src/engine/PaperEngine.test.ts"
   },
   "dependencies": {
-    "three": "^0.165.0"
+    "three": "^0.185.1"
   },
   "devDependencies": {
-    "@types/three": "^0.165.0",
+    "@types/node": "^26.4.1",
+    "@types/three": "^0.185.4",
     "qrcode": "^1.5.4",
+    "tsx": "^4.23.13",
     "typescript": "^5.5.4",
-    "vite": "^5.4.2"
+    "vite": "^8.2.2"
   }
 }

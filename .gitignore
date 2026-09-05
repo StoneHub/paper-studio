@@ -11,3 +11,6 @@ android-fold-probe/.gradle/
 android-fold-probe/.kotlin/
 android-fold-probe/local.properties
 **/build/
+
+.playwright-cli/
+output/

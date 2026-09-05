@@ -1,13 +1,2 @@
-import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
-
-export default defineConfig({
-  build: {
-    rollupOptions: {
-      input: {
-        app: resolve(__dirname, 'index.html'),
-        tuning: resolve(__dirname, 'tuning.html'),
-      },
-    },
-  },
-});
+export default defineConfig({ server: { host: '0.0.0.0' }, build: { chunkSizeWarningLimit: 1600 } });
