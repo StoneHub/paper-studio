@@ -1,7 +1,10 @@
 import * as T from 'three/webgpu';
 import { color, mix, uv, sin, fract, dot, vec2, float, faceDirection } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { PaperEngine, type Panel } from '../engine/PaperEngine';
+import { PaperEngine, clamp, type Panel, type V3 } from '../engine/PaperEngine';
+
+type Grab = { index: number; path: (fraction: number) => V3 };
+type Drag = { id: number; x: number; y: number; progress: number; point: [number, number] | null; grab: Grab | null; fraction: number };
 
 export class StudioScene {
   readonly scene = new T.Scene();
@@ -19,10 +22,9 @@ export class StudioScene {
   private readonly windGeometry = new T.BufferGeometry();
   private readonly wind: T.LineSegments;
   private readonly winds = new Float32Array(360 * 6);
+  private readonly inverse = new T.Matrix4();
   private lastProgress = -1;
   private lastExploded = -1;
-  private lastFoldCount = -1;
-  private lastDesign = '';
   private lastRevision = -1;
   exploded = 0;
   tunnel = false;
@@ -30,10 +32,11 @@ export class StudioScene {
   wireframe = false;
   creaseMode = false;
   onFold: (value: number) => void = () => {};
+  onRelease: (value: number) => void = () => {};
   onCrease: (a: [number, number], b: [number, number]) => void = () => {};
   onInteract: () => void = () => {};
   backend = 'Initializing';
-  private dragging: { id: number; x: number; y: number; progress: number; point: [number, number] | null } | null = null;
+  private dragging: Drag | null = null;
   private pointerIds = new Set<number>();
 
   constructor(private host: HTMLElement, readonly engine: PaperEngine) {
@@ -44,7 +47,7 @@ export class StudioScene {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = T.PCFShadowMap;
     host.append(this.renderer.domElement);
-    this.renderer.domElement.setAttribute('aria-label', 'Interactive 3D paper. Drag paper to fold; drag background to orbit; scroll to zoom.');
+    this.renderer.domElement.setAttribute('aria-label', 'Interactive 3D paper. Grab a flap to fold it; drag the background to orbit; scroll to zoom.');
     this.camera.position.set(3.1, 4.1, 5.6);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.target.set(0, .6, 0);
@@ -99,19 +102,26 @@ export class StudioScene {
   }
   setWireframe(value: boolean) { this.wireframe = value; this.material.wireframe = value; }
   view(top = false) { this.camera.position.set(...(top ? [0, 7.8, .001] : [3.1, 4.1, 5.6]) as [number, number, number]); this.controls.target.set(0, .6, 0); this.controls.update(); }
-  private resize() { const w = this.host.clientWidth, h = this.host.clientHeight; this.camera.aspect = w / Math.max(1, h); this.camera.fov = w < 600 ? 46 : 36; this.camera.updateProjectionMatrix(); this.renderer.setSize(w, h); }
+  private resize() {
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    // A collapsed layout pass reports zero; WebGPU refuses zero-sized swapchain textures, so wait for real dimensions.
+    if (w < 2 || h < 2) return;
+    this.camera.aspect = w / h; this.camera.fov = w < 600 ? 46 : 36; this.camera.updateProjectionMatrix(); this.renderer.setSize(w, h);
+  }
   private rebuild(panels: Panel[]) {
     const positions: number[] = [], uvs: number[] = [], edges: number[] = [];
-    panels.forEach((panel, panelIndex) => {
-      // Tiny visual layer spacing prevents coplanar z-fighting. It is not a collision solver.
-      const offset = panelIndex * (.0025 + this.exploded * .14);
-      for (let j = 1; j < panel.length - 1; j++) {
-        for (const v of [panel[0], panel[j], panel[j + 1]]) {
-          positions.push(v.p[0], v.p[1] + offset, v.p[2]); uvs.push((v.uv[0] + 1) / 2, (v.uv[1] + 1.414) / 2.828);
+    const depth = Math.max(1, ...panels.map(p => p.layer + 1));
+    // Stack layers get a hair of vertical spacing so coplanar paper does not z-fight; exploded view widens that gap.
+    const spacing = .0025 + this.exploded * Math.min(.14, 1.6 / depth);
+    for (const panel of panels) {
+      const offset = panel.layer * spacing, v = panel.verts;
+      for (let j = 1; j < v.length - 1; j++) {
+        for (const vertex of [v[0], v[j], v[j + 1]]) {
+          positions.push(vertex.p[0], vertex.p[1] + offset, vertex.p[2]); uvs.push((vertex.uv[0] + 1) / 2, (vertex.uv[1] + 1.414) / 2.828);
         }
       }
-      panel.forEach((v, i) => { const next = panel[(i + 1) % panel.length]; edges.push(v.p[0], v.p[1] + offset + .001, v.p[2], next.p[0], next.p[1] + offset + .001, next.p[2]); });
-    });
+      v.forEach((vertex, i) => { const next = v[(i + 1) % v.length]; edges.push(vertex.p[0], vertex.p[1] + offset + .001, vertex.p[2], next.p[0], next.p[1] + offset + .001, next.p[2]); });
+    }
     if (this.geometry.getAttribute('position')?.array.length === positions.length) {
       this.geometry.getAttribute('position').array.set(positions); this.geometry.getAttribute('position').needsUpdate = true;
       this.geometry.getAttribute('uv').array.set(uvs); this.geometry.getAttribute('uv').needsUpdate = true;
@@ -127,18 +137,23 @@ export class StudioScene {
     } else { this.edgesGeometry.dispose(); this.edgesGeometry.setAttribute('position', new T.Float32BufferAttribute(edges, 3)); }
     this.edgesGeometry.computeBoundingSphere();
     const f = this.engine.folds[Math.min(Math.floor(this.engine.progress), this.engine.folds.length - 1)];
+    if (f) this.setGuide(f.a, f.b);
+  }
+  private setGuide(a: [number, number], b: [number, number]) {
     this.guide.geometry.dispose();
-    this.guide.geometry = new T.BufferGeometry().setFromPoints([new T.Vector3(f.a[0], .06, f.a[1]), new T.Vector3(f.b[0], .06, f.b[1])]);
+    this.guide.geometry = new T.BufferGeometry().setFromPoints([new T.Vector3(a[0], .06, a[1]), new T.Vector3(b[0], .06, b[1])]);
     this.guide.computeLineDistances();
   }
   render(dt: number, elapsed: number) {
-    const changed = Math.abs(this.lastProgress - this.engine.progress) > .000001 || this.exploded !== this.lastExploded || this.lastFoldCount !== this.engine.folds.length || this.lastDesign !== this.engine.design || this.lastRevision !== this.engine.revision;
+    const changed = Math.abs(this.lastProgress - this.engine.progress) > .000001 || this.exploded !== this.lastExploded || this.lastRevision !== this.engine.revision;
     if (changed) {
-      this.rebuild(this.engine.panels()); this.lastProgress = this.engine.progress; this.lastExploded = this.exploded; this.lastFoldCount = this.engine.folds.length; this.lastDesign = this.engine.design; this.lastRevision = this.engine.revision;
+      this.rebuild(this.engine.panels()); this.lastProgress = this.engine.progress; this.lastExploded = this.exploded; this.lastRevision = this.engine.revision;
     }
-    this.group.rotation.z = Math.PI / 2 * Math.max(0, Math.min(1, this.engine.progress - 4));
+    // The recipe marks the fold at which the model should stand on its spine. Creases are drawn on a flat table.
+    const upright = this.engine.folds.findIndex(f => f.pose === 'upright');
+    this.group.rotation.z = this.creaseMode || upright < 0 ? 0 : Math.PI / 2 * clamp(this.engine.progress - upright, 0, 1);
     this.wind.visible = this.tunnel;
-    this.guide.visible = !this.tunnel && this.engine.progress < this.engine.folds.length - .01 && !this.exploded;
+    this.guide.visible = !this.tunnel && !!this.engine.folds.length && this.engine.progress < this.engine.folds.length - .01 && !this.exploded || (this.creaseMode && !!this.dragging?.point);
     if (this.tunnel) {
       // Analytic airflow illustration. Deliberately not labeled CFD or measured lift.
       for (let i = 0; i < 360; i++) {
@@ -165,6 +180,25 @@ export class StudioScene {
     if (!p) return null;
     this.group.worldToLocal(p); return [p.x, p.z];
   }
+  /** Which flap, if any, a pointer is touching: the engine decides whether that paper can be lifted or laid back. */
+  private grabAt(event: PointerEvent): Grab | null {
+    this.cast(event);
+    const hit = this.raycaster.intersectObject(this.mesh)[0];
+    if (!hit?.uv) return null;
+    return this.engine.grab([hit.uv.x * 2 - 1, hit.uv.y * 2.828 - 1.414]);
+  }
+  /** Finds the hinge angle that brings the grabbed material point closest to the pointer's ray. */
+  private followRay(event: PointerEvent, grab: Grab): number {
+    this.cast(event);
+    const ray = this.raycaster.ray.clone().applyMatrix4(this.inverse.copy(this.group.matrixWorld).invert());
+    const point = new T.Vector3();
+    const gap = (f: number) => ray.distanceToPoint(point.set(...grab.path(f)));
+    let best = 0, bestGap = Infinity;
+    for (let i = 0; i <= 48; i++) { const f = i / 48, d = gap(f); if (d < bestGap) { bestGap = d; best = f; } }
+    let lo = Math.max(0, best - 1 / 48), hi = Math.min(1, best + 1 / 48);
+    for (let i = 0; i < 24; i++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (gap(m1) < gap(m2)) hi = m2; else lo = m1; }
+    return (lo + hi) / 2;
+  }
   private setupPointer() {
     const canvas = this.renderer.domElement;
     canvas.addEventListener('pointerdown', event => {
@@ -174,28 +208,39 @@ export class StudioScene {
       this.cast(event);
       const hit = this.raycaster.intersectObject(this.mesh)[0];
       if (!hit && !this.creaseMode) return;
+      const grab = this.creaseMode ? null : this.grabAt(event);
       this.onInteract(); this.controls.enabled = false;
-      this.dragging = { id: event.pointerId, x: event.clientX, y: event.clientY, progress: this.engine.target, point: this.creaseMode ? this.flatPoint(event) : null };
+      this.dragging = { id: event.pointerId, x: event.clientX, y: event.clientY, progress: this.engine.target, point: this.creaseMode ? this.flatPoint(event) : null, grab, fraction: grab ? clamp(this.engine.target - grab.index, 0, 1) : 0 };
       canvas.setPointerCapture(event.pointerId); canvas.style.cursor = 'grabbing';
     }, { capture: true });
     canvas.addEventListener('pointermove', event => {
-      if (!this.dragging || this.dragging.id !== event.pointerId) return;
+      if (!this.dragging) {
+        if (this.tunnel || this.exploded || this.pointerIds.size) return;
+        canvas.style.cursor = this.creaseMode ? 'crosshair' : this.grabAt(event) ? 'grab' : '';
+        return;
+      }
+      if (this.dragging.id !== event.pointerId) return;
       if (this.creaseMode) {
         const end = this.flatPoint(event), start = this.dragging.point;
-        if (end && start) {
-          this.guide.visible = true; this.guide.geometry.dispose();
-          this.guide.geometry = new T.BufferGeometry().setFromPoints([new T.Vector3(start[0], .06, start[1]), new T.Vector3(end[0], .06, end[1])]); this.guide.computeLineDistances();
-        }
+        if (end && start) { this.guide.visible = true; this.setGuide(start, end); }
+      } else if (this.dragging.grab) {
+        this.dragging.fraction = this.followRay(event, this.dragging.grab);
+        this.onFold(this.dragging.grab.index + this.dragging.fraction);
       } else this.onFold(this.dragging.progress + (this.dragging.y - event.clientY + (event.clientX - this.dragging.x) * .3) / 180);
     });
     const finish = (event: PointerEvent) => {
       this.pointerIds.delete(event.pointerId);
       if (this.dragging?.id === event.pointerId) {
-        if (event.type !== 'pointercancel' && this.creaseMode && this.dragging.point) { const end = this.flatPoint(event); if (end) this.onCrease(this.dragging.point, end); }
+        const { grab, fraction, point } = this.dragging;
+        if (event.type !== 'pointercancel' && this.creaseMode && point) { const end = this.flatPoint(event); if (end) this.onCrease(point, end); }
+        // A flap released near either end of its travel settles there, like a crease being pressed home.
+        if (event.type !== 'pointercancel' && grab && (fraction > .86 || fraction < .14)) this.onRelease(grab.index + (fraction > .5 ? 1 : 0));
+        if (event.type === 'pointercancel') this.onRelease(this.dragging.progress);
         this.dragging = null; this.controls.enabled = true; canvas.style.cursor = '';
         if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
       }
     };
     canvas.addEventListener('pointerup', finish); canvas.addEventListener('pointercancel', finish);
+    canvas.addEventListener('pointerleave', () => { if (!this.dragging) canvas.style.cursor = ''; });
   }
 }

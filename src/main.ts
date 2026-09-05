@@ -1,5 +1,5 @@
 import './styles.css';
-import { PaperEngine, clamp, type Design } from './engine/PaperEngine';
+import { PaperEngine, clamp, CUSTOM, type Design, type FlapGroup } from './engine/PaperEngine';
 import { StudioScene } from './scene/StudioScene';
 
 const icon = (name: string, size = 20) => {
@@ -32,12 +32,12 @@ root.innerHTML = `
   <div class="viewport" id="viewport"><div class="intro"><div class="eyebrow"><span class="dash"></span> A LITTLE EXPERIMENT IN FLIGHT</div><h1>The art of<br/>taking <em>shape.</em></h1><p>One sheet. Endless possibility.<br/>Make something that wants to fly.</p></div>
     <div class="view-tools" role="group" aria-label="View controls"><button id="orbit" title="Reset orbit view" aria-label="Reset orbit view">${icon('orbit')}</button><button id="top" title="Top view" aria-label="Top view">⊞</button><span></span><button id="explode" title="Separate layers" aria-label="Separate layers" aria-pressed="false">${icon('layers')}</button><button id="wireframe" title="Show mesh" aria-label="Show mesh" aria-pressed="false">◇</button></div>
     <div class="model-label"><span class="tiny-label">CURRENT AIRFRAME</span><strong id="model-name">The Dart <span>↗</span></strong><small id="model-meta">6 folds / A4</small></div>
-    <div class="stage-note" id="stage-note"><span class="pulse"></span> Grab the paper. Feel the fold.</div>
+    <div class="stage-note" id="stage-note"><span class="pulse"></span> Grab a flap and pull it over.</div>
     <div class="tunnel-panel" id="tunnel-panel" hidden><span class="tiny-label">FLOW EXPLORATION</span><h3>A little headwind.</h3><label class="range-label" for="airspeed">Air speed <output id="airspeed-value">5 m/s</output></label><input id="airspeed" type="range" min="1" max="15" step=".5" value="5"/><div class="flow-stat"><span>Dynamic pressure</span><strong id="pressure">15.3 Pa</strong></div><div class="flow-stat"><span>Sheet mass</span><strong id="mass">5.0 g</strong></div><p>Illustrative flow, not CFD.<br/>Pressure uses ½ρv² at ρ = 1.225 kg/m³.</p></div>
     <div class="viewport-bottom"><span id="backend">Starting renderer…</span><span id="view-hint">Drag background to orbit <b>·</b> Scroll to zoom</span></div>
     <div class="loading" id="loading">Setting out a fresh sheet…</div>
   </div>
-  <div class="fold-deck"><div class="fold-heading"><div><span class="tiny-label" id="step-count">FOLD 05 / 06</span><h2 id="step-name">Raise the right wing</h2><p id="step-hint">A shallow dihedral gives the wing its shape.</p></div><div class="fold-actions"><button id="new-sheet" class="quiet-button">Fresh sheet</button><button id="custom-crease" class="quiet-button">${icon('cut', 16)} Draw crease</button><button id="next" class="primary-button">Next fold ${icon('arrow', 17)}</button></div></div><div class="timeline"><button id="play" class="play-button" aria-label="Play folding sequence">${icon('play', 17)}</button><button id="undo" class="undo-button" aria-label="Previous fold">${icon('undo', 17)}</button><div class="scrubber"><input id="progress" aria-label="Fold sequence" type="range" min="0" max="6" step=".001" value="4.35"/><div class="timeline-labels"><span>THE SHEET</span><div id="ticks"><span>01</span><span>02</span><span>03</span><span>04</span><span>05</span></div><span>THE PLANE</span></div></div><output id="angle">5°</output></div></div>
+  <div class="fold-deck"><div class="fold-heading"><div><span class="tiny-label" id="step-count">FOLD 05 / 06</span><h2 id="step-name">Raise the right wing</h2><p id="step-hint">A shallow dihedral gives the wing its shape.</p></div><div class="fold-actions"><button id="new-sheet" class="quiet-button">Fresh sheet</button><button id="custom-crease" class="quiet-button">${icon('cut', 16)} Draw crease</button><button id="next" class="primary-button">Next fold ${icon('arrow', 17)}</button></div></div><div class="crease-options" id="crease-options" hidden></div><div class="timeline"><button id="play" class="play-button" aria-label="Play folding sequence">${icon('play', 17)}</button><button id="undo" class="undo-button" aria-label="Previous fold">${icon('undo', 17)}</button><div class="scrubber"><input id="progress" aria-label="Fold sequence" type="range" min="0" max="6" step=".001" value="4.35"/><div class="timeline-labels"><span>THE SHEET</span><div id="ticks"><span>01</span><span>02</span><span>03</span><span>04</span><span>05</span></div><span>THE PLANE</span></div></div><output id="angle">5°</output></div></div>
 </section></main><footer class="footer"><span>${icon('plane', 13)} Built from a single sheet.</span><span>FOLD. EXPLORE. BEGIN AGAIN.</span><span>Paper Studio <b>© 2026</b></span></footer><div class="toast" id="toast" role="status"></div>`;
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const engine = new PaperEngine();
@@ -48,52 +48,75 @@ const scene = new StudioScene(get('viewport'), engine);
 scene.setPaper(paper);
 function toast(message: string) { get('toast').textContent = message; get('toast').classList.add('visible'); window.setTimeout(() => get('toast').classList.remove('visible'), 3500); }
 function setPlaying(value: boolean) { playing = value; get('play').innerHTML = icon(value ? 'pause' : 'play', 17); get('play').setAttribute('aria-label', value ? 'Pause folding sequence' : 'Play folding sequence'); }
-function setCrease(value: boolean) { scene.creaseMode = value; get('custom-crease').classList.toggle('active', value); get('custom-crease').setAttribute('aria-pressed', String(value)); get('stage-note').innerHTML = `<span class="pulse"></span>${value ? 'Draw a line across the sheet.' : 'Grab the paper. Feel the fold.'}`; }
+function setCrease(value: boolean) { scene.creaseMode = value; get('custom-crease').classList.toggle('active', value); get('custom-crease').setAttribute('aria-pressed', String(value)); get('stage-note').innerHTML = `<span class="pulse"></span>${value ? 'Draw a line across the paper. The smaller side will lift.' : 'Grab a flap and pull it over.'}`; if (value) hideCreaseOptions(); }
+function hideCreaseOptions() { get('crease-options').hidden = true; }
+/** After a crease is drawn on stacked paper, the engine lists which flaps can lift without tearing; the user picks one. */
+function showCreaseOptions(groups: FlapGroup[]) {
+  const last = engine.folds[engine.folds.length - 1], bar = get('crease-options');
+  if (!last?.name.startsWith(CUSTOM)) { bar.hidden = true; return; }
+  const chosen = Math.min(last.flap ?? groups.length, groups.length);
+  let layers = 0;
+  const choices = groups.map((g, i) => { layers += g.layers; const n = i + 1; const label = n === groups.length ? 'Whole stack' : n === 1 ? 'Top flap' : `Top ${n} flaps`; return `<button data-flap="${n}" class="${n === chosen ? 'active' : ''}" aria-pressed="${n === chosen}">${label} <small>${layers} ${layers === 1 ? 'layer' : 'layers'}</small></button>`; });
+  bar.innerHTML = `<span class="tiny-label">${groups.length > 1 ? 'WHAT LIFTS' : 'YOUR CREASE'}</span>${choices.join('')}<span class="gap"></span><button data-flip>Lift the other side</button><button data-remove>Remove crease</button>`;
+  bar.hidden = false;
+  bar.querySelectorAll<HTMLButtonElement>('[data-flap]').forEach(b => b.onclick = () => { setPlaying(false); showCreaseOptions(engine.retune({ flap: Number(b.dataset.flap) })); updateSettings(); });
+  bar.querySelector<HTMLButtonElement>('[data-flip]')!.onclick = () => { setPlaying(false); showCreaseOptions(engine.retune({ flip: true })); updateSettings(); };
+  bar.querySelector<HTMLButtonElement>('[data-remove]')!.onclick = () => { setPlaying(false); engine.removeLast(); hideCreaseOptions(); updateSettings(); toast('Crease removed.'); };
+}
 function updateSettings() {
   document.querySelectorAll<HTMLButtonElement>('[data-design]').forEach(b => { const selected = b.dataset.design === engine.design; b.classList.toggle('selected', selected); b.setAttribute('aria-pressed', String(selected)); });
   document.querySelectorAll<HTMLButtonElement>('[data-paper]').forEach(b => { const selected = b.dataset.paper === paper; b.classList.toggle('selected', selected); b.setAttribute('aria-pressed', String(selected)); });
   get('paper-name').textContent = paper[0].toUpperCase() + paper.slice(1);
   get<HTMLInputElement>('stiffness').value = String(engine.stiffness); get('stiffness-value').textContent = String(engine.stiffness);
   get<HTMLSelectElement>('stock').value = String(gsm);
-  get('model-name').innerHTML = `${engine.design === 'dart' ? 'The Dart' : 'The Glider'} <span>↗</span>`;
-  get('model-meta').textContent = `${engine.folds.length} ${engine.folds.length === 1 ? 'custom fold' : 'folds'} / A4`;
+  get('model-name').innerHTML = `${engine.isCustom() ? 'Your design' : engine.design === 'dart' ? 'The Dart' : 'The Glider'} <span>↗</span>`;
+  get('model-meta').textContent = `${engine.folds.length} ${engine.folds.length === 1 ? 'fold' : 'folds'} · ${engine.layerCount(engine.folds.length)} layers · A4${engine.isCustom() ? ` · from ${engine.design === 'dart' ? 'the Dart' : 'the Glider'}` : ''}`;
   get<HTMLInputElement>('progress').max = String(engine.folds.length);
-  get('ticks').innerHTML = engine.folds.slice(1).map((_, i) => `<span>0${i + 1}</span>`).join('');
+  get('ticks').innerHTML = engine.folds.slice(1).map((_, i) => `<span>${String(i + 1).padStart(2, '0')}</span>`).join('');
   get('mass').textContent = `${(.210 * .297 * gsm).toFixed(1)} g`;
 }
 function updateUI() {
   const i = Math.min(Math.floor(engine.target), engine.folds.length - 1), done = engine.target >= engine.folds.length - .001;
   get('step-count').textContent = done ? 'READY TO EXPLORE' : `FOLD ${String(i + 1).padStart(2, '0')} / ${String(engine.folds.length).padStart(2, '0')}`;
   get('step-name').textContent = done ? 'A sheet, transformed.' : engine.folds[i].name;
-  get('step-hint').textContent = done ? 'Orbit your design, inspect the layers, or explore the airflow.' : engine.folds[i].hint;
+  get('step-hint').textContent = done ? (engine.isFlat(engine.folds.length) ? 'Draw another crease, separate the layers, or explore the airflow.' : 'Orbit your design, inspect the layers, or explore the airflow.') : engine.folds[i].hint;
   get<HTMLInputElement>('progress').value = String(engine.progress);
   get<HTMLInputElement>('progress').style.setProperty('--progress', `${engine.progress / engine.folds.length * 100}%`);
   const actualIndex = Math.min(Math.floor(engine.progress), engine.folds.length - 1);
   const fraction = engine.progress === engine.folds.length ? 1 : engine.progress % 1;
   get('angle').textContent = `${Math.round(Math.abs(engine.folds[actualIndex].angle) * fraction * 180 / Math.PI)}°`;
   get<HTMLButtonElement>('next').disabled = done || scene.tunnel;
-  get<HTMLButtonElement>('custom-crease').disabled = engine.target > .001 || scene.tunnel;
+  get<HTMLButtonElement>('custom-crease').disabled = scene.tunnel || !engine.isFlat();
+  get<HTMLButtonElement>('custom-crease').title = engine.isFlat() ? 'Draw a new crease on the flat paper' : 'Creases can only be pressed into flat paper';
   get<HTMLButtonElement>('new-sheet').disabled = scene.tunnel;
 }
 scene.onFold = value => { setPlaying(false); engine.seek(value); };
+scene.onRelease = value => engine.seek(value);
 scene.onInteract = () => setPlaying(false);
-scene.onCrease = (a, b) => { if (engine.addFold(a, b)) { setCrease(false); updateSettings(); toast('Your crease is ready. Drag the sheet or scrub its angle.'); } else toast('Draw a longer line through the paper.'); };
+scene.onCrease = (a, b) => { const result = engine.addFold(a, b); if (typeof result === 'string') { toast(result); return; } setCrease(false); scene.view(); updateSettings(); showCreaseOptions(result); toast(result.length > 1 ? 'Crease pressed. Choose how much of the stack lifts, then pull it over.' : 'Crease pressed. Pull the flap over, or scrub its angle.'); };
 get('progress').addEventListener('input', event => { setPlaying(false); setCrease(false); engine.seek(Number((event.target as HTMLInputElement).value), true); });
-get('play').onclick = () => { setCrease(false); if (!playing && engine.target >= engine.folds.length - .01) engine.seek(0, true); setPlaying(!playing); };
-get('next').onclick = () => { setPlaying(false); engine.seek(Math.floor(engine.target + .001) + 1); };
-get('undo').onclick = () => { setPlaying(false); engine.seek(Math.max(0, Math.ceil(engine.target - .001) - 1)); };
-get('new-sheet').onclick = () => { setPlaying(false); setCrease(false); engine.setDesign(engine.design); updateSettings(); toast('A fresh sheet. Follow the recipe, or draw your own crease.'); };
-get('custom-crease').onclick = () => { setPlaying(false); engine.seek(0, true); setCrease(!scene.creaseMode); if (scene.creaseMode) scene.view(true); };
+get('play').onclick = () => { setCrease(false); hideCreaseOptions(); if (!playing && engine.target >= engine.folds.length - .01) engine.seek(0, true); setPlaying(!playing); };
+get('next').onclick = () => { setPlaying(false); hideCreaseOptions(); engine.seek(Math.floor(engine.target + .001) + 1); };
+get('undo').onclick = () => { setPlaying(false); hideCreaseOptions(); engine.seek(Math.max(0, Math.ceil(engine.target - .001) - 1)); };
+get('new-sheet').onclick = () => { setPlaying(false); setCrease(false); engine.setDesign(engine.design); updateSettings(); toast('A fresh sheet. Follow the recipe, or draw your own creases.'); };
+get('custom-crease').onclick = () => {
+  setPlaying(false);
+  if (scene.creaseMode) { setCrease(false); return; }
+  engine.seek(engine.step(), true);
+  if (!engine.isFlat()) { toast('Creases can only be pressed into flat paper. Step back to a flat stage first.'); return; }
+  setCrease(true); scene.view(true);
+  if (engine.step() < engine.folds.length) toast(`Drawing here starts your own design after step ${engine.step()}.`);
+};
 get('orbit').onclick = () => scene.view();
 get('top').onclick = () => scene.view(true);
 get('explode').onclick = () => { scene.exploded = scene.exploded ? 0 : 1; get('explode').classList.toggle('active', !!scene.exploded); get('explode').setAttribute('aria-pressed', String(!!scene.exploded)); if (scene.exploded) toast('Layers separated for inspection. Turn off to resume direct folding.'); };
 get('wireframe').onclick = () => { scene.setWireframe(!scene.wireframe); get('wireframe').classList.toggle('active', scene.wireframe); get('wireframe').setAttribute('aria-pressed', String(scene.wireframe)); };
-document.querySelectorAll<HTMLButtonElement>('[data-design]').forEach(b => b.onclick = () => { setPlaying(false); setCrease(false); setMode(false); engine.setDesign(b.dataset.design as Design); updateSettings(); });
+document.querySelectorAll<HTMLButtonElement>('[data-design]').forEach(b => b.onclick = () => { setPlaying(false); setCrease(false); hideCreaseOptions(); setMode(false); engine.setDesign(b.dataset.design as Design); updateSettings(); });
 document.querySelectorAll<HTMLButtonElement>('[data-paper]').forEach(b => b.onclick = () => { paper = b.dataset.paper!; scene.setPaper(paper); updateSettings(); });
 get('stock').onchange = () => { gsm = Number(get<HTMLSelectElement>('stock').value); updateSettings(); };
 get('stiffness').oninput = () => { engine.stiffness = Number(get<HTMLInputElement>('stiffness').value); get('stiffness-value').textContent = String(engine.stiffness); };
 function setMode(tunnel: boolean) {
-  scene.tunnel = tunnel; setCrease(false); setPlaying(false);
+  scene.tunnel = tunnel; setCrease(false); setPlaying(false); hideCreaseOptions();
   if (tunnel) { engine.seek(engine.folds.length); scene.view(); }
   get('tunnel-panel').hidden = !tunnel; get('viewport').classList.toggle('is-tunnel', tunnel);
   for (const [id, active] of [['studio-mode', !tunnel], ['tunnel-mode', tunnel]] as const) { get(id).classList.toggle('active', active); get(id).setAttribute('aria-pressed', String(active)); }
@@ -120,6 +143,7 @@ get('import-file').onchange = async () => {
 };
 window.addEventListener('keydown', e => { if ((e.target as HTMLElement).matches('input,select,button,a') || e.ctrlKey || e.metaKey || scene.tunnel) return; if (e.code === 'Space') { e.preventDefault(); get('play').click(); } if (e.key === 'ArrowRight') get('next').click(); if (e.key === 'ArrowLeft') get('undo').click(); });
 updateSettings(); updateUI();
+if (import.meta.env.DEV) Object.assign(window, { studio: { engine, scene, updateUI, updateSettings } });
 async function start() {
   try {
     await scene.init(); get('backend').innerHTML = `<span class="dot"></span> ${scene.backend} / TSL paper`; get('loading').remove();
