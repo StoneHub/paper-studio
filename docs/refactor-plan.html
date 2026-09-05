@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Paper Plane — Product & Engine Refactor</title>
+  <style>
+    :root { color-scheme: light dark; --bg:#f3efe7; --card:#fffdf8; --ink:#24312c; --muted:#66756e; --line:#d8d4ca; --accent:#287b68; --warn:#9a5d29; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:40px 22px 70px; color:var(--ink); background:var(--bg); font:15px/1.55 Inter,system-ui,sans-serif; }
+    main { max-width:980px; margin:auto; }
+    header { display:grid; grid-template-columns:1fr auto; gap:24px; align-items:end; margin-bottom:28px; }
+    h1 { margin:0; font-size:clamp(30px,6vw,58px); line-height:.98; letter-spacing:-.045em; }
+    h2 { margin:0 0 10px; font-size:18px; }
+    p { margin:0; }
+    .lede { max-width:680px; margin-top:14px; color:var(--muted); font-size:17px; }
+    .pill { padding:8px 12px; color:var(--accent); background:color-mix(in srgb,var(--accent) 10%,transparent); border:1px solid color-mix(in srgb,var(--accent) 30%,transparent); border-radius:999px; font-weight:750; white-space:nowrap; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+    .card { padding:20px; background:var(--card); border:1px solid var(--line); border-radius:18px; box-shadow:0 10px 32px rgba(41,31,21,.06); }
+    .wide { grid-column:1/-1; }
+    .before { border-top:4px solid var(--warn); }
+    .after { border-top:4px solid var(--accent); }
+    ul,ol { margin:10px 0 0; padding-left:20px; }
+    li + li { margin-top:7px; }
+    code { color:var(--accent); font:600 13px ui-monospace,SFMono-Regular,monospace; }
+    .roadmap { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-top:12px; counter-reset:phase; }
+    .phase { min-height:175px; padding:15px; background:color-mix(in srgb,var(--card) 80%,var(--bg)); border:1px solid var(--line); border-radius:14px; }
+    .phase::before { counter-increment:phase; content:"0" counter(phase); display:block; margin-bottom:20px; color:var(--accent); font-weight:850; letter-spacing:.1em; }
+    .phase strong { display:block; margin-bottom:7px; }
+    .phase span { color:var(--muted); font-size:13px; }
+    .gate { margin-top:14px; padding:14px 16px; color:var(--accent); background:color-mix(in srgb,var(--accent) 8%,transparent); border-left:4px solid var(--accent); border-radius:8px; font-weight:650; }
+    @media(max-width:760px){ header{grid-template-columns:1fr}.grid{grid-template-columns:1fr}.wide{grid-column:auto}.roadmap{grid-template-columns:1fr 1fr} }
+    @media(max-width:480px){ .roadmap{grid-template-columns:1fr} }
+    @media(prefers-color-scheme:dark){ :root{--bg:#17201d;--card:#202b27;--ink:#edf3ef;--muted:#a8b5af;--line:#34433d;--accent:#77cfb7;--warn:#dda66f} .card{box-shadow:none} }
+    @media print { :root{--bg:#fff;--card:#fff;--ink:#111;--muted:#555;--line:#ccc;--accent:#176554;--warn:#8a4e20} body{padding:20px}.card{break-inside:avoid;box-shadow:none} }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>Make folding<br />the product.</h1><p class="lede">The app should feel like touching a real sheet: hold it, lift an edge, discover a crease, and keep building until it becomes a plane.</p></div>
+    <span class="pill">North star reset</span>
+  </header>
+
+  <section class="grid">
+    <article class="card before"><h2>What the audit found</h2><ul><li>A baked diagonal hinge opened at 154°.</li><li>The pin input was ignored and the two pointer roles collapsed.</li><li>Reset returned to a folded demo.</li><li>Developer camera, angle, press, and debug controls were the main UI.</li><li>No fold history or accumulating paper topology existed.</li></ul></article>
+    <article class="card after"><h2>Vertical slice now in the app</h2><ul><li>Flat, centered sheet with stable orientation.</li><li>One-finger edge and corner folding.</li><li>Crease inferred from the actual drag.</li><li>Thumb-offset flap preview with shadow and readable underside.</li><li>A first-use fingertip demonstrates crease smoothing.</li><li>Press, reopen, preserve, and snap to an earlier crease.</li></ul></article>
+
+    <article class="card wide"><h2>Engine path</h2><div class="roadmap">
+      <div class="phase"><strong>Interaction truth</strong><span>Material-space picking, explicit gesture sessions, live crease candidate, one committed crease.</span></div>
+      <div class="phase"><strong>Topology truth</strong><span>Implement <code>insertCrease(lineInUV)</code>, split intersected faces, retain panel and hinge identity.</span></div>
+      <div class="phase"><strong>Sequence truth</strong><span>Accumulate creases, layer order, command history, replay, and FOLD frames.</span></div>
+      <div class="phase"><strong>Plane experience</strong><span>Guided 4–6 fold recipes, free build, completion moment, then a separate flight payoff.</span></div>
+    </div><p class="gate">Gate: do not add “fold two” until the committed first crease lives in real material topology instead of a rendered polygon split.</p></article>
+
+    <article class="card"><h2>Keep</h2><ul><li>Warm tabletop and paper fibers</li><li>Top / underside / rim readability</li><li>Three.js renderer boundary</li><li>Pointer Events and mobile-web delivery</li><li>FOLD as the persistence target</li></ul></article>
+    <article class="card"><h2>Retire or quarantine</h2><ul><li>Hard-coded <code>TopologyPaperMesh</code> model</li><li>Disconnected legacy solver paths</li><li>Angle and solver tuning in the product UI</li><li>Permanent neon crease guides</li><li>Flat hit targets after deformation</li></ul></article>
+  </section>
+</main>
+</body>
+</html>

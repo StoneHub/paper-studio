@@ -1,0 +1,21 @@
+{
+  "name": "paper-plane-folding-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/dev-all.mjs",
+    "dev:qr": "node scripts/dev-qr.mjs",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host 0.0.0.0"
+  },
+  "dependencies": {
+    "three": "^0.165.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.165.0",
+    "qrcode": "^1.5.4",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.2"
+  }
+}

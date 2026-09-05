@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.codex-qa/
+.qa/
+.DS_Store
+.env
+.env.*
+*.keystore
+*.jks
+android-fold-probe/.gradle/
+android-fold-probe/.kotlin/
+android-fold-probe/local.properties
+**/build/
