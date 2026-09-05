@@ -117,6 +117,7 @@ export class StudioScene {
       this.geometry.getAttribute('uv').array.set(uvs); this.geometry.getAttribute('uv').needsUpdate = true;
     } else {
       this.geometry.dispose();
+      this.geometry.deleteAttribute('normal');
       this.geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
       this.geometry.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
     }
