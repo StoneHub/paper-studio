@@ -19,3 +19,13 @@ These are local browser and mathematical-invariant checks. No physical phone, tw
 Browser checks in the in-app browser pane on the local preview with WebGPU: grabbing the sheet's right corner and dragging along its arc drove fold progress one-to-one at eight sample points and snapped to the completed step on release; drawing a crease parallel to the spine of a half-folded sheet produced the top-flap and whole-stack choices, and choosing the top flap gave three physical layers in the exploded view; the finished dart reports eight fuselage layers. A zero-width resize no longer produces WebGPU texture errors. The pane was hidden during these checks, so animation frames were driven from a script rather than watched live; mobile layout was inspected through DOM measurements only.
 
 One recipe correction: the old wing folds rotated the top layer down through the bottom layer and the bottom layer up through the top, which rigid panels never revealed. Both wings now lift away from the stack; the finished silhouette is mirrored across the spine relative to the earlier build.
+
+## Sounds, custom angles, smoke rake · September 5, 2026
+
+`npm test`: 15 passing engine tests. New: a crease beside a standing wing succeeds while a crease into paper attached to it is refused with a reason; a custom crease can be held at 90° and later creases avoid it; documents with custom angles round trip.
+
+`npm run build`: passes.
+
+Browser checks on a freshly started dev server (WebGPU, no console errors at all, including across viewport resizes): tunnel mode yaws the model head-on and pitches it 8°; after 120 driven frames 52 smoke streaks had touched the paper and rendered warm; the audio context created, ran the rustle and press voices without exceptions; the crease bar's angle slider changed a fresh-sheet crease to 90° and the flap stood upright.
+
+Findings while building: the WebGPU line material silently ignored per-vertex colours, so the smoke uses two line sets instead. At zero angle of attack the streamlines run parallel to the wing surfaces and never touch them, which is why the tunnel now has an angle-of-attack control. Sounds were verified for absence of errors only; nobody has listened to them yet.

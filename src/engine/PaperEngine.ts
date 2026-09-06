@@ -123,9 +123,10 @@ type Piece = { index: number; fixed: Vertex[]; moving: Vertex[]; layer: number }
  * Groups are ordered from the landing face inward; folding the first n groups never lifts a piece
  * through another one, because a group also absorbs every piece stacked beyond its deepest member.
  */
-export function flaps(panels: Panel[], fold: Fold): { pieces: Piece[]; groups: FlapGroup[] } {
+export function flaps(panels: Panel[], fold: Fold): { pieces: Piece[]; groups: FlapGroup[]; blocked: boolean } {
   const top = landsOnTop(fold);
   const pieces: Piece[] = [];
+  const standing = panels.filter(p => !isFlat(p.verts));
   panels.forEach((panel, index) => {
     if (!isFlat(panel.verts) || panel.verts.every(v => Math.abs(signed(v, fold)) < EPS)) return;
     const moving = clip(panel.verts, fold, fold.side);
@@ -138,14 +139,17 @@ export function flaps(panels: Panel[], fold: Fold): { pieces: Piece[]; groups: F
   pieces.forEach((_, i) => components.set(find(i), [...(components.get(find(i)) ?? []), i]));
   const outer = (c: number[]) => Math.max(...c.map(i => pieces[i].layer * top));
   const ordered = [...components.values()].sort((x, y) => outer(y) - outer(x));
+  // Paper still joined to a standing (non-flat) flap cannot flip over without tearing that hinge or sweeping through it.
+  const isBlocked = (c: number[]) => c.some(i => standing.some(p => sharesEdge(pieces[i].moving, p.verts)));
   const groups: FlapGroup[] = [];
-  let pending: number[] = [];
-  ordered.forEach((component, i) => {
-    pending.push(...component);
+  let pending: number[] = [], blocked = false;
+  for (let i = 0; i < ordered.length; i++) {
+    if (isBlocked(ordered[i])) { blocked = true; break; }
+    pending.push(...ordered[i]);
     const depth = Math.min(...pending.map(k => pieces[k].layer * top));
     if (!ordered.slice(i + 1).some(c => outer(c) > depth)) { groups.push({ pieces: pending, layers: new Set(pending.map(k => pieces[k].layer)).size }); pending = []; }
-  });
-  return { pieces, groups };
+  }
+  return { pieces, groups, blocked };
 }
 function normalizeLayers(panels: Panel[]): Panel[] {
   const order = [...new Set(panels.map(p => p.layer))].sort((a, b) => a - b);
@@ -210,6 +214,8 @@ export class PaperEngine {
   /** The completed step nearest the current target. Creases and grabs are resolved against it. */
   step() { return clamp(Math.round(this.target), 0, this.folds.length); }
   isFlat(step = this.step()) { return this.cache[step].every(p => isFlat(p.verts)); }
+  /** A crease needs flat paper to press into; standing flaps are simply left out of the lift. */
+  canCrease(step = this.step()) { return this.cache[step].some(p => isFlat(p.verts)); }
   isCustom() { return this.folds.some(f => f.name.startsWith(CUSTOM)); }
   flapGroups(index: number): FlapGroup[] { return index >= 0 && index < this.folds.length ? flaps(this.cache[index], this.folds[index]).groups : []; }
   private movingPiece(index: number, uv: [number, number]): Piece | undefined {
@@ -232,18 +238,21 @@ export class PaperEngine {
     }
     return null;
   }
-  /** Proposes a crease on the current flat step. The smaller side lifts unless flipped. */
+  /** Proposes a crease on the flat paper of the current step. The smaller flat side lifts unless flipped. */
   proposeFold(a: [number, number], b: [number, number], flip = false): Fold | string {
     const step = this.step();
-    if (!this.isFlat(step)) return 'Creases can only be pressed into flat paper. Fold the wings back first.';
+    if (!this.canCrease(step)) return 'There is no flat paper left to crease here. Step back first.';
     if (Math.hypot(b[0] - a[0], b[1] - a[1]) < .2) return 'Draw a longer line through the paper.';
     const probe: Fold = { name: '', hint: '', a, b, side: -1, angle: Math.PI };
     const flat = this.cache[step].filter(p => isFlat(p.verts));
     const right = flat.reduce((s, p) => s + area(clip(p.verts, probe, -1)), 0), left = flat.reduce((s, p) => s + area(clip(p.verts, probe, 1)), 0);
-    if (right < .02 || left < .02) return 'Draw the line across the paper so both sides have room to fold.';
+    if (right < .02 || left < .02) return 'Draw the line across the flat paper so both sides have room to fold.';
     const side = (right <= left ? -1 : 1) * (flip ? -1 : 1);
     const n = this.folds.slice(0, step).filter(f => f.name.startsWith(CUSTOM)).length + 1;
-    return { name: `${CUSTOM} ${n}`, hint: 'Pull the flap over, or scrub its angle.', a, b, side, angle: side < 0 ? Math.PI : -Math.PI };
+    const fold: Fold = { name: `${CUSTOM} ${n}`, hint: 'Pull the flap over, or scrub its angle.', a, b, side, angle: side < 0 ? Math.PI : -Math.PI };
+    const { groups, blocked } = flaps(this.cache[step], fold);
+    if (!groups.length) return blocked ? 'That paper is still attached to a standing flap. Fold it flat first, or crease somewhere else.' : 'Nothing on that side of the line can lift.';
+    return fold;
   }
   /** Commits a crease after the current step, replacing any later steps. Returns the flap choices. */
   addFold(a: [number, number], b: [number, number], flip = false): FlapGroup[] | string {
@@ -254,15 +263,21 @@ export class PaperEngine {
     this.rebuild(); this.seek(step + .5);
     return this.flapGroups(step);
   }
-  /** Adjusts the newest crease: which flaps lift, or which side lifts. Returns the new flap choices. */
-  retune(options: { flap?: number; flip?: boolean }): FlapGroup[] {
+  /** Adjusts the newest crease: which flaps lift, which side lifts, or how far it closes. Returns the new flap choices. */
+  retune(options: { flap?: number; flip?: boolean; angle?: number }): FlapGroup[] {
     const index = this.folds.length - 1, last = this.folds[index];
     if (index < 0 || !last.name.startsWith(CUSTOM)) return [];
     let fold: Fold = { ...last };
-    if (options.flip) { fold = { ...fold, side: -fold.side, angle: -fold.angle }; delete fold.flap; }
+    if (options.flip) {
+      const flipped = { ...fold, side: -fold.side, angle: -fold.angle };
+      delete flipped.flap;
+      if (!flaps(this.cache[index], flipped).groups.length) return this.flapGroups(index);
+      fold = flipped;
+    }
     if (options.flap !== undefined) fold = { ...fold, flap: options.flap };
+    if (options.angle !== undefined) fold = { ...fold, angle: Math.sign(fold.angle) * clamp(options.angle, Math.PI / 12, Math.PI) };
     this.folds = [...this.folds.slice(0, index), fold];
-    this.rebuild(); this.seek(index + .5);
+    this.rebuild(); this.seek(options.angle !== undefined ? index + 1 : index + .5);
     return this.flapGroups(index);
   }
   removeLast() {

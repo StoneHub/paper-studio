@@ -19,16 +19,26 @@ export class StudioScene {
   private readonly edges = new T.LineSegments(this.edgesGeometry, new T.LineBasicMaterial({ color: 0x776b51, transparent: true, opacity: .32 }));
   private readonly guide = new T.Line(new T.BufferGeometry(), new T.LineDashedMaterial({ color: 0xe66d42, dashSize: .07, gapSize: .045, depthTest: false }));
   private readonly raycaster = new T.Raycaster();
-  private readonly windGeometry = new T.BufferGeometry();
-  private readonly wind: T.LineSegments;
-  private readonly winds = new Float32Array(360 * 6);
+  private readonly smokeCount = 1100;
+  /** Two line sets because the WebGPU line material dropped per-vertex colour: cool undisturbed smoke, warm smoke that touched paper. */
+  private readonly smokeGeometry = [new T.BufferGeometry(), new T.BufferGeometry()];
+  private readonly smoke: T.LineSegments[];
+  private readonly smokeLines = [new Float32Array(this.smokeCount * 6), new Float32Array(this.smokeCount * 6)];
+  /** Per particle: x y z, vx vy vz, age, wake. */
+  private readonly smokeState = new Float32Array(this.smokeCount * 8).fill(-1);
+  private readonly smokeSphere = new T.Sphere();
   private readonly inverse = new T.Matrix4();
+  private contactDistance = 0;
+  /** 0–1: how fast the pointer is moving across paper, smoothed. Drives the rustle sound. */
+  contact = 0;
   private lastProgress = -1;
   private lastExploded = -1;
   private lastRevision = -1;
   exploded = 0;
   tunnel = false;
   windSpeed = 5;
+  /** Degrees nose-up relative to the tunnel stream. */
+  pitch = 8;
   wireframe = false;
   creaseMode = false;
   onFold: (value: number) => void = () => {};
@@ -80,9 +90,11 @@ export class StudioScene {
     const grid = new T.GridHelper(12, 48, 0xbac5ba, 0xcbd4cc);
     (grid.material as T.Material).transparent = true; (grid.material as T.Material).opacity = .22;
     grid.position.y = -.055; this.scene.add(grid);
-    this.wind = new T.LineSegments(this.windGeometry, new T.LineBasicMaterial({ color: 0x6e9c9c, transparent: true, opacity: .42 }));
-    this.windGeometry.setAttribute('position', new T.BufferAttribute(this.winds, 3));
-    this.scene.add(this.wind);
+    this.smoke = [0x5f8d8d, 0xc4643c].map((hex, i) => {
+      this.smokeGeometry[i].setAttribute('position', new T.BufferAttribute(this.smokeLines[i], 3));
+      const lines = new T.LineSegments(this.smokeGeometry[i], new T.LineBasicMaterial({ color: hex, transparent: true, opacity: i ? .7 : .55 }));
+      lines.frustumCulled = false; this.scene.add(lines); return lines;
+    });
     this.setPaper('ivory');
     new ResizeObserver(() => this.resize()).observe(host);
     this.setupPointer();
@@ -152,23 +164,75 @@ export class StudioScene {
     // The recipe marks the fold at which the model should stand on its spine. Creases are drawn on a flat table.
     const upright = this.engine.folds.findIndex(f => f.pose === 'upright');
     this.group.rotation.z = this.creaseMode || upright < 0 ? 0 : Math.PI / 2 * clamp(this.engine.progress - upright, 0, 1);
-    this.wind.visible = this.tunnel;
+    // The wind tunnel meets the model head-on; the studio keeps a slight presentation yaw.
+    this.group.rotation.y += ((this.tunnel ? 0 : -.4) - this.group.rotation.y) * (1 - Math.exp(-dt * 6));
+    // Pitch is the outermost rotation, so it tilts the posed model nose-up against the stream.
+    this.group.rotation.x += ((this.tunnel ? this.pitch * Math.PI / 180 : 0) - this.group.rotation.x) * (1 - Math.exp(-dt * 6));
+    this.smoke.forEach(l => { l.visible = this.tunnel; });
     this.guide.visible = !this.tunnel && !!this.engine.folds.length && this.engine.progress < this.engine.folds.length - .01 && !this.exploded || (this.creaseMode && !!this.dragging?.point);
-    if (this.tunnel) {
-      // Analytic airflow illustration. Deliberately not labeled CFD or measured lift.
-      for (let i = 0; i < 360; i++) {
-        const lane = i % 24, z = ((i / 24 + elapsed * this.windSpeed * .42) % 8) - 4;
-        const x = (lane % 8 - 3.5) * .42, height = Math.floor(lane / 8) * .35 + .35;
-        const bend = Math.exp(-z * z * 1.8) * Math.exp(-x * x) * .45;
-        const behind = z - .10 - this.windSpeed * .008;
-        const bendBehind = Math.exp(-behind * behind * 1.8) * Math.exp(-x * x) * .45;
-        this.winds.set([x, height + bend, z, x, height + bendBehind, behind], i * 6);
-      }
-      this.windGeometry.attributes.position.needsUpdate = true;
-      this.wind.frustumCulled = false;
-    }
+    if (this.tunnel) this.updateSmoke(dt); else this.smokeState.fill(-1);
+    void elapsed;
+    // Pointer travel across paper this frame becomes a 0–1 contact intensity for the rustle.
+    const speed = dt > 0 ? this.contactDistance / dt : 0;
+    this.contactDistance = 0;
+    this.contact += (Math.min(1, speed / 900) - this.contact) * (1 - Math.exp(-dt / .08));
     this.controls.update(dt);
     this.renderer.render(this.scene, this.camera);
+  }
+  /**
+   * Smoke rake. Each streak rides a uniform stream and, when it is about to meet the folded surface,
+   * has its velocity turned along that surface and nudged away from it, then drifts back to the free
+   * stream with a little wake jitter. This is a kinematic illustration of flow attachment over the real
+   * geometry. It computes no pressure, lift, or turbulence and must not be read as a fluid solver.
+   */
+  private updateSmoke(dt: number) {
+    const st = this.smokeState, U = this.windSpeed * .34, lookahead = Math.max(.22, U * .22), step = Math.min(dt, .05);
+    const sphere = this.smokeSphere.copy(this.geometry.boundingSphere ?? new T.Sphere()).applyMatrix4(this.mesh.matrixWorld);
+    const p = new T.Vector3(), v = new T.Vector3(), n = new T.Vector3(), tangent = new T.Vector3();
+    const columns = 7, rows = 4;
+    for (let i = 0; i < this.smokeCount; i++) {
+      const o = i * 8;
+      if (st[o + 6] < 0) {
+        // Particles are born at the rake upstream, staggered so streaks fill in evenly.
+        const lane = i % (columns * rows), column = lane % columns, row = Math.floor(lane / columns);
+        st[o] = (column - (columns - 1) / 2) * .42 + (Math.random() - .5) * .03;
+        st[o + 1] = .22 + row * .19 + (Math.random() - .5) * .03;
+        st[o + 2] = -3.9 + Math.random() * .3;
+        // The first fill scatters streaks along the whole tunnel; recycled ones always start at the rake.
+        if (st[o + 6] === -1) st[o + 2] = -3.9 + Math.random() * 7.6;
+        st[o + 3] = 0; st[o + 4] = 0; st[o + 5] = U; st[o + 6] = 0; st[o + 7] = 0;
+      }
+      p.set(st[o], st[o + 1], st[o + 2]); v.set(st[o + 3], st[o + 4], st[o + 5]);
+      const speed = v.length() || U;
+      if (p.distanceTo(sphere.center) < sphere.radius + lookahead) {
+        this.raycaster.set(p, tangent.copy(v).normalize()); this.raycaster.far = lookahead;
+        const hit = this.raycaster.intersectObject(this.mesh)[0];
+        if (hit?.face) {
+          n.copy(hit.face.normal).transformDirection(this.mesh.matrixWorld);
+          if (n.dot(v) > 0) n.negate();
+          const closeness = 1 - hit.distance / lookahead;
+          tangent.copy(v).addScaledVector(n, -v.dot(n));
+          if (tangent.lengthSq() < 1e-6) tangent.set(Math.random() - .5, Math.random() - .5, 0);
+          v.copy(tangent).addScaledVector(n, .7 * closeness * speed).normalize().multiplyScalar(speed);
+          st[o + 7] = 1;
+        }
+        this.raycaster.far = Infinity;
+      }
+      const wake = st[o + 7];
+      if (wake > .02) { v.x += (Math.random() - .5) * wake * speed * .6 * step * 8; v.y += (Math.random() - .5) * wake * speed * .6 * step * 8; }
+      // Relax toward the free stream once the surface is behind.
+      const k = 1 - Math.exp(-step * (1.2 + wake));
+      v.x -= v.x * k; v.y -= v.y * k; v.z += (U - v.z) * k;
+      p.addScaledVector(v, step);
+      st[o] = p.x; st[o + 1] = p.y; st[o + 2] = p.z; st[o + 3] = v.x; st[o + 4] = v.y; st[o + 5] = v.z;
+      st[o + 6] += step; st[o + 7] = wake * Math.exp(-step / .8);
+      if (p.z > 3.9 || p.y < -.04) st[o + 6] = -2;
+      const tail = .12 + speed * .08, warm = st[o + 7] > .25 ? 1 : 0;
+      // Undisturbed smoke is cool grey-teal; streaks that touched the paper warm up so attachment is readable.
+      this.smokeLines[warm].set([p.x - v.x / speed * tail, p.y - v.y / speed * tail, p.z - v.z / speed * tail, p.x, p.y, p.z], i * 6);
+      this.smokeLines[1 - warm].set([0, -50, 0, 0, -50, 0], i * 6);
+    }
+    this.smokeGeometry.forEach(g => { g.attributes.position.needsUpdate = true; });
   }
   private cast(event: PointerEvent) {
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -216,10 +280,14 @@ export class StudioScene {
     canvas.addEventListener('pointermove', event => {
       if (!this.dragging) {
         if (this.tunnel || this.exploded || this.pointerIds.size) return;
-        canvas.style.cursor = this.creaseMode ? 'crosshair' : this.grabAt(event) ? 'grab' : '';
+        this.cast(event);
+        const hit = this.raycaster.intersectObject(this.mesh)[0];
+        if (hit) this.contactDistance += Math.hypot(event.movementX, event.movementY);
+        canvas.style.cursor = this.creaseMode ? 'crosshair' : hit?.uv && this.engine.grab([hit.uv.x * 2 - 1, hit.uv.y * 2.828 - 1.414]) ? 'grab' : '';
         return;
       }
       if (this.dragging.id !== event.pointerId) return;
+      if (this.dragging.grab || this.creaseMode) this.contactDistance += Math.hypot(event.movementX, event.movementY);
       if (this.creaseMode) {
         const end = this.flatPoint(event), start = this.dragging.point;
         if (end && start) { this.guide.visible = true; this.setGuide(start, end); }

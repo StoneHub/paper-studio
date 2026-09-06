@@ -101,13 +101,34 @@ test('a grabbed material point follows the crease and lands where the fold puts 
   assert.equal(engine.grab([.9, -1.3])!.index, 0, 'at a completed step the finished flap can be reopened');
   assert.equal(engine.grab([-.9, -1.3])!.index, 1, 'and the next flap can be started');
 });
-test('creases are refused on a non-flat state and on lines that miss the paper', () => {
+test('creases go into the flat paper beside a standing wing, but not into paper attached to it', () => {
   const engine = new PaperEngine(); engine.setDesign('dart'); engine.seek(6, true);
-  assert.equal(typeof engine.addFold([-1, 0], [1, 0]), 'string');
+  assert.ok(!engine.isFlat() && engine.canCrease(), 'one wing is open, the rest is flat');
+  const acrossRoot = engine.addFold([-1, .3], [1, .3]);
+  assert.equal(typeof acrossRoot, 'string'); assert.match(acrossRoot as string, /standing flap/);
+  assert.equal(engine.folds.length, 7, 'refused creases leave the document alone');
+  engine.seek(6, true);
+  const secondWing = engine.addFold([-.5, -1.414], [-.5, 1.414]);
+  assert.equal(typeof secondWing, 'object', 'the flat bottom layer can still become the other wing');
+  assert.equal(engine.folds.length, 7);
+  assert.ok(Math.abs(total(engine.panels(7)) - SHEET_AREA) < 1e-6);
   engine.seek(0, true);
   assert.equal(typeof engine.addFold([2, -1], [2, 1]), 'string');
   assert.equal(typeof engine.addFold([0, 0], [.05, 0]), 'string');
-  assert.equal(engine.folds.length, 7, 'refused creases leave the document alone');
+});
+test('a custom crease can stay open at a chosen angle and later creases avoid the standing flap', () => {
+  const engine = new PaperEngine(); engine.seek(0, true);
+  engine.addFold([.5, -1.414], [.5, 1.414]);
+  engine.retune({ angle: Math.PI / 2 });
+  assert.equal(engine.target, 1, 'an angle change shows the fold closed to that angle');
+  assert.ok(!engine.isFlat(1) && engine.canCrease(1));
+  const tip = engine.panels(1).find(p => p.verts.some(v => v.uv[0] > .99))!.verts.find(v => v.uv[0] > .99)!.p;
+  assert.ok(Math.abs(tip[1] - .5) < 1e-9 && Math.abs(tip[0] - .5) < 1e-9, 'the flap stands straight up from the crease');
+  engine.seek(1, true);
+  assert.match(engine.addFold([-1, 0], [1, 0]) as string, /standing flap/);
+  assert.equal(typeof engine.addFold([-.4, -1.414], [-.4, 1.414]), 'object', 'a crease away from the flap still works');
+  const save = engine.serialize(80, 'ivory'), restored = new PaperEngine(); restored.restore(JSON.parse(JSON.stringify(save)));
+  assert.deepEqual(restored.folds, engine.folds);
 });
 test('documents round trip, version 1 files migrate, and invalid imports are rejected', () => {
   const engine = new PaperEngine(); engine.seek(0, true); engine.addFold([0, -1.414], [0, 1.414]);
