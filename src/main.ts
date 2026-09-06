@@ -82,7 +82,8 @@ function updateSettings() {
   get<HTMLInputElement>('stiffness').value = String(engine.stiffness); get('stiffness-value').textContent = String(engine.stiffness);
   get<HTMLSelectElement>('stock').value = String(gsm);
   get('model-name').innerHTML = `${engine.isCustom() ? 'Your design' : engine.design === 'dart' ? 'The Dart' : 'The Glider'} <span>↗</span>`;
-  get('model-meta').textContent = `${engine.folds.length} ${engine.folds.length === 1 ? 'fold' : 'folds'} · ${engine.layerCount(engine.folds.length)} layers · A4${engine.isCustom() ? ` · from ${engine.design === 'dart' ? 'the Dart' : 'the Glider'}` : ''}`;
+  const layers = engine.layerCount(engine.folds.length);
+  get('model-meta').textContent = `${engine.folds.length} ${engine.folds.length === 1 ? 'fold' : 'folds'} · ${layers} ${layers === 1 ? 'layer' : 'layers'} · A4${engine.isCustom() ? ` · from ${engine.design === 'dart' ? 'the Dart' : 'the Glider'}` : ''}`;
   get<HTMLInputElement>('progress').max = String(engine.folds.length);
   get('ticks').innerHTML = engine.folds.slice(1).map((_, i) => `<span>${String(i + 1).padStart(2, '0')}</span>`).join('');
   get('mass').textContent = `${(.210 * .297 * gsm).toFixed(1)} g`;
