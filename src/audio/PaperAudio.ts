@@ -22,7 +22,7 @@ export class PaperAudio {
   setEnabled(value: boolean) {
     this.enabled = value;
     try { localStorage.setItem('paper-studio-sound', value ? '1' : '0'); } catch { /* Preference is optional. */ }
-    if (this.master) this.master.gain.setTargetAtTime(value ? .5 : 0, this.ctx!.currentTime, .05);
+    if (this.master) this.master.gain.setTargetAtTime(value ? .22 : 0, this.ctx!.currentTime, .05);
   }
   /** Creates or resumes the context. Call from a pointer or key event; it is a no-op afterwards. */
   unlock() {
@@ -31,7 +31,7 @@ export class PaperAudio {
       if (!Ctx) return;
       this.ctx = new Ctx();
       const ctx = this.ctx;
-      this.master = ctx.createGain(); this.master.gain.value = this.enabled ? .5 : 0; this.master.connect(ctx.destination);
+      this.master = ctx.createGain(); this.master.gain.value = this.enabled ? .22 : 0; this.master.connect(ctx.destination);
       this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -52,10 +52,10 @@ export class PaperAudio {
     const target = Math.min(1, Math.max(0, intensity));
     // Loudness rises quickly under motion and dies away a little slower, like paper settling.
     this.level += (target - this.level) * (1 - Math.exp(-dt / (target > this.level ? .05 : .16)));
-    this.rustle.gain.setTargetAtTime(.22 * Math.pow(this.level, 1.4), this.ctx.currentTime, .03);
+    this.rustle.gain.setTargetAtTime(.12 * Math.pow(this.level, 1.4), this.ctx.currentTime, .03);
     // Crackle grains: dry paper is not smooth noise, it snaps in tiny fibre events.
     this.grainDebt += dt * 40 * Math.pow(this.level, 1.6);
-    while (this.grainDebt >= 1) { this.grainDebt -= 1; this.grain(1500 + Math.random() * 4500, .008 + Math.random() * .022, .05 + .12 * this.level); }
+    while (this.grainDebt >= 1) { this.grainDebt -= 1; this.grain(1500 + Math.random() * 4500, .008 + Math.random() * .022, (.03 + .07 * this.level)); }
   }
   /** A crease being pressed home. `strength` scales loudness and body. */
   crease(strength = 1) {
@@ -65,16 +65,16 @@ export class PaperAudio {
     this.lastPress = now;
     const s = Math.min(1, Math.max(.25, strength));
     // Snap: a burst whose band sweeps down as the fibres give way.
-    const snap = this.burst(.11, .32 * s);
+    const snap = this.burst(.11, .2 * s);
     const band = this.ctx.createBiquadFilter(); band.type = 'bandpass'; band.Q.value = 1.6;
     band.frequency.setValueAtTime(5200, now); band.frequency.exponentialRampToValueAtTime(900, now + .09);
     snap.connect(band).connect(this.master);
     // Body: the dull thump of the sheet landing on the stack.
-    const body = this.burst(.07, .14 * s);
+    const body = this.burst(.07, .08 * s);
     const lowpass = this.ctx.createBiquadFilter(); lowpass.type = 'lowpass'; lowpass.frequency.value = 480;
     body.connect(lowpass).connect(this.master);
     // Fibre snaps trailing the press.
-    for (let i = 0; i < 7; i++) window.setTimeout(() => this.grain(2500 + Math.random() * 5000, .006 + Math.random() * .012, .12 * s), 8 + Math.random() * 90);
+    for (let i = 0; i < 7; i++) window.setTimeout(() => this.grain(2500 + Math.random() * 5000, .006 + Math.random() * .012, .07 * s), 8 + Math.random() * 90);
   }
   private burst(duration: number, gain: number): GainNode {
     const ctx = this.ctx!, now = ctx.currentTime;
