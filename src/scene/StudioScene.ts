@@ -39,6 +39,8 @@ export class StudioScene {
   windSpeed = 5;
   /** Degrees nose-up relative to the tunnel stream. */
   pitch = 8;
+  /** Quarter turns of roll the user has asked for, on top of the recipe pose. */
+  roll = 0;
   wireframe = false;
   creaseMode = false;
   onFold: (value: number) => void = () => {};
@@ -163,7 +165,10 @@ export class StudioScene {
     }
     // The recipe marks the fold at which the model should stand on its spine. Creases are drawn on a flat table.
     const upright = this.engine.folds.findIndex(f => f.pose === 'upright');
-    this.group.rotation.z = this.creaseMode || upright < 0 ? 0 : Math.PI / 2 * clamp(this.engine.progress - upright, 0, 1);
+    // Standing on the spine means rolling so the closed centreline crease points down and the wings open upward.
+    const pose = upright < 0 ? 0 : -Math.PI / 2 * clamp(this.engine.progress - upright, 0, 1);
+    const rollTarget = this.creaseMode ? 0 : pose + this.roll * Math.PI / 2;
+    this.group.rotation.z += (rollTarget - this.group.rotation.z) * (1 - Math.exp(-dt * 12));
     // The wind tunnel meets the model head-on; the studio keeps a slight presentation yaw.
     this.group.rotation.y += ((this.tunnel ? 0 : -.4) - this.group.rotation.y) * (1 - Math.exp(-dt * 6));
     // Pitch is the outermost rotation, so it tilts the posed model nose-up against the stream.

@@ -15,6 +15,7 @@ const icon = (name: string, size = 20) => {
     cut: '<path d="m3 20 18-16M4 4v4m0 4v4m5 4h4m4 0h4"/>',
     wind: '<path d="M3 8h13a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h6"/>',
     sound: '<path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>',
+    roll: '<path d="M20 12a8 8 0 1 1-2.3-5.7M20 3v4h-4"/>',
     muted: '<path d="M4 9v6h4l5 4V5L8 9H4Z"/><path d="m16 9 5 6m0-6-5 6"/>',
   };
   return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || paths.plane}</svg>`;
@@ -33,7 +34,7 @@ root.innerHTML = `
 </aside>
 <section class="studio" aria-label="Paper folding studio">
   <div class="viewport" id="viewport"><div class="intro"><div class="eyebrow"><span class="dash"></span> A LITTLE EXPERIMENT IN FLIGHT</div><h1>The art of<br/>taking <em>shape.</em></h1><p>One sheet. Endless possibility.<br/>Make something that wants to fly.</p></div>
-    <div class="view-tools" role="group" aria-label="View controls"><button id="orbit" title="Reset orbit view" aria-label="Reset orbit view">${icon('orbit')}</button><button id="top" title="Top view" aria-label="Top view">⊞</button><span></span><button id="explode" title="Separate layers" aria-label="Separate layers" aria-pressed="false">${icon('layers')}</button><button id="wireframe" title="Show mesh" aria-label="Show mesh" aria-pressed="false">◇</button><span></span><button id="sound" title="Paper sounds" aria-label="Paper sounds" aria-pressed="true">${icon('sound')}</button></div>
+    <div class="view-tools" role="group" aria-label="View controls"><button id="orbit" title="Reset orbit view" aria-label="Reset orbit view">${icon('orbit')}</button><button id="top" title="Top view" aria-label="Top view">⊞</button><span></span><button id="explode" title="Separate layers" aria-label="Separate layers" aria-pressed="false">${icon('layers')}</button><button id="wireframe" title="Show mesh" aria-label="Show mesh" aria-pressed="false">◇</button><span></span><button id="roll" title="Roll the model a quarter turn" aria-label="Roll the model a quarter turn">${icon('roll')}</button><button id="sound" title="Paper sounds" aria-label="Paper sounds" aria-pressed="true">${icon('sound')}</button></div>
     <div class="model-label"><span class="tiny-label">CURRENT AIRFRAME</span><strong id="model-name">The Dart <span>↗</span></strong><small id="model-meta">6 folds / A4</small></div>
     <div class="stage-note" id="stage-note"><span class="pulse"></span> Grab a flap and pull it over.</div>
     <div class="tunnel-panel" id="tunnel-panel" hidden><span class="tiny-label">SMOKE RAKE</span><h3>A little headwind.</h3><label class="range-label" for="airspeed">Air speed <output id="airspeed-value">5 m/s</output></label><input id="airspeed" type="range" min="1" max="15" step=".5" value="5"/><label class="range-label" for="pitch">Angle of attack <output id="pitch-value">8°</output></label><input id="pitch" type="range" min="-10" max="25" step="1" value="8"/><div class="flow-stat"><span>Dynamic pressure</span><strong id="pressure">15.3 Pa</strong></div><div class="flow-stat"><span>Reynolds number</span><strong id="reynolds">1.0 × 10⁵</strong></div><div class="flow-stat"><span>Sheet mass</span><strong id="mass">5.0 g</strong></div><p>Smoke rides a uniform stream and, where it meets the folded surface, slides along it. Not a fluid solver: no pressure field, lift, or wake is computed. Streaks warm up where they touched paper.<br/>q = ½ρv², Re = ρvL/μ with L = 297 mm, ρ = 1.225 kg/m³, μ = 1.81 × 10⁻⁵ Pa·s.</p></div>
@@ -126,6 +127,7 @@ get('custom-crease').onclick = () => {
 get('orbit').onclick = () => scene.view();
 get('top').onclick = () => scene.view(true);
 get('explode').onclick = () => { scene.exploded = scene.exploded ? 0 : 1; get('explode').classList.toggle('active', !!scene.exploded); get('explode').setAttribute('aria-pressed', String(!!scene.exploded)); if (scene.exploded) toast('Layers separated for inspection. Turn off to resume direct folding.'); };
+get('roll').onclick = () => { scene.roll = (scene.roll + 1) % 4; };
 get('sound').onclick = () => { audio.unlock(); audio.setEnabled(!audio.enabled); syncSound(); if (audio.enabled) audio.crease(.6); };
 function syncSound() { get('sound').innerHTML = icon(audio.enabled ? 'sound' : 'muted'); get('sound').setAttribute('aria-pressed', String(audio.enabled)); get('sound').classList.toggle('active', !audio.enabled); get('sound').title = audio.enabled ? 'Paper sounds on' : 'Paper sounds off'; }
 syncSound();
