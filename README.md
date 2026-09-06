@@ -1,6 +1,18 @@
 # Paper Studio
 
-A browser studio for constructing and inspecting a paper airplane. `main` is the studio. The original experiments are preserved at the `original-experiments` tag (`3fdb737`) and under `legacy/src`. This repository currently has no remote; all recovery points are local.
+A browser studio for constructing and inspecting a paper airplane. `main` is the studio. The original experiments are preserved at the `original-experiments` tag (`3fdb737`) and under `legacy/src`.
+
+## Screenshots
+
+The folding studio with a completed dart, paper settings, and reversible fold controls.
+
+![Paper Studio showing a completed dart airplane and fold controls](docs/screenshots/fold-studio.png)
+
+The wind tunnel illustrates smoke paths around the folded paper. It is not a predictive aerodynamic simulation.
+
+![Wind tunnel showing smoke trails, air speed, and angle-of-attack controls](docs/screenshots/wind-tunnel.png)
+
+## Run locally
 
 ```sh
 npm install
