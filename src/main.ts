@@ -23,26 +23,26 @@ const icon = (name: string, size = 20) => {
 const thumbnail = (wide = false) => `<svg viewBox="0 0 160 90" aria-hidden="true"><path d="${wide ? 'M20 64 124 15 141 70 81 57 65 78 61 56Z' : 'M17 68 137 17 101 78 82 57 67 73 65 53Z'}" fill="#e8e0cb" stroke="#a59e8c" stroke-width=".8"/><path d="M17 68 137 17 65 53 67 73 82 57 137 17" fill="none" stroke="#a59e8c" stroke-width=".8"/><path d="m65 53 17 4 55-40Z" fill="#c9c4b3" opacity=".6"/></svg>`;
 const root = document.querySelector<HTMLDivElement>('#app')!;
 root.innerHTML = `
-<header class="header"><a class="brand" href="./" aria-label="Paper Studio home"><span class="brand-mark">${icon('plane', 25)}</span>paper<span>studio</span><sup>LAB / 02</sup></a><nav class="mode-switch" aria-label="Workspace"><button id="studio-mode" class="active" aria-pressed="true">Fold studio</button><button id="tunnel-mode" aria-pressed="false">${icon('wind', 16)} Wind tunnel</button></nav><button id="export" class="export-button">Save design ${icon('export', 17)}</button></header>
+<header class="header"><a class="brand" href="./" aria-label="Paper Studio home"><span class="brand-mark">${icon('plane', 25)}</span>paper<span>studio</span></a><nav class="mode-switch" aria-label="Workspace"><button id="studio-mode" class="active" aria-pressed="true">Fold studio</button><button id="tunnel-mode" aria-pressed="false">${icon('wind', 16)} Wind tunnel</button></nav><button id="export" class="export-button">Save design ${icon('export', 17)}</button></header>
 <main class="workspace">
 <aside class="sidebar" aria-label="Design settings">
-  <div class="sidebar-heading"><span>YOUR WORKBENCH</span><span class="dot"></span></div>
-  <section><h2><span>01</span> Airframe</h2><div class="designs"><button class="design-card selected" data-design="dart" aria-pressed="true">${thumbnail()}<span><strong>The Dart</strong><small>Precise. Familiar. Yours.</small></span><span class="radio"></span></button><button class="design-card" data-design="glider" aria-pressed="false">${thumbnail(true)}<span><strong>The Glider</strong><small>A broader silhouette.</small></span><span class="radio"></span></button></div></section>
+  <div class="sidebar-heading"><span>SETTINGS</span><span class="dot"></span></div>
+  <section><h2><span>01</span> Airframe</h2><div class="designs"><button class="design-card selected" data-design="dart" aria-pressed="true">${thumbnail()}<span><strong>Dart</strong><small>7 folds · narrow wings</small></span><span class="radio"></span></button><button class="design-card" data-design="glider" aria-pressed="false">${thumbnail(true)}<span><strong>Glider</strong><small>7 folds · wide wings</small></span><span class="radio"></span></button></div></section>
   <section><h2><span>02</span> Paper stock</h2><div class="swatches" aria-label="Paper color"><button class="swatch selected" data-paper="ivory" aria-label="Ivory paper" aria-pressed="true" style="--swatch:#e9dcc0"></button><button class="swatch" data-paper="blue" aria-label="Blue paper" aria-pressed="false" style="--swatch:#acc8da"></button><button class="swatch" data-paper="coral" aria-label="Coral paper" aria-pressed="false" style="--swatch:#dda58c"></button><button class="swatch" data-paper="sage" aria-label="Sage paper" aria-pressed="false" style="--swatch:#b3c19e"></button><span id="paper-name">Ivory</span></div><label class="select-row" for="stock">Weight <select id="stock"><option value="70">70 gsm · Light</option><option value="80" selected>80 gsm · Classic</option><option value="120">120 gsm · Heavy</option></select></label><div class="stock-note">A4 sheet <span>210 × 297 mm</span></div></section>
   <section class="mechanics"><h2><span>03</span> Fold feel</h2><label class="range-label" for="stiffness">Spring stiffness <output id="stiffness-value">80</output></label><input id="stiffness" type="range" min="20" max="150" value="80"/><div class="range-ends"><span>Soft</span><span>Crisp</span></div><p class="fine-print">Rigid panels. Spring-driven hinges.</p></section>
   <div class="sidebar-bottom"><button id="import" class="text-button">Open a saved design <span>↗</span></button><input id="import-file" type="file" accept="application/json,.json" hidden/><span class="local-note"><span class="dot"></span> Saved in this browser</span></div>
 </aside>
 <section class="studio" aria-label="Paper folding studio">
-  <div class="viewport" id="viewport"><div class="intro"><div class="eyebrow"><span class="dash"></span> A LITTLE EXPERIMENT IN FLIGHT</div><h1>The art of<br/>taking <em>shape.</em></h1><p>One sheet. Endless possibility.<br/>Make something that wants to fly.</p></div>
+  <div class="viewport" id="viewport">
     <div class="view-tools" role="group" aria-label="View controls"><button id="orbit" title="Reset orbit view" aria-label="Reset orbit view">${icon('orbit')}</button><button id="top" title="Top view" aria-label="Top view">⊞</button><span></span><button id="explode" title="Separate layers" aria-label="Separate layers" aria-pressed="false">${icon('layers')}</button><button id="wireframe" title="Show mesh" aria-label="Show mesh" aria-pressed="false">◇</button><span></span><button id="roll" title="Roll the model a quarter turn" aria-label="Roll the model a quarter turn">${icon('roll')}</button><button id="sound" title="Paper sounds" aria-label="Paper sounds" aria-pressed="true">${icon('sound')}</button></div>
-    <div class="model-label"><span class="tiny-label">CURRENT AIRFRAME</span><strong id="model-name">The Dart <span>↗</span></strong><small id="model-meta">6 folds / A4</small></div>
-    <div class="stage-note" id="stage-note"><span class="pulse"></span> Grab a flap and pull it over.</div>
-    <div class="tunnel-panel" id="tunnel-panel" hidden><span class="tiny-label">SMOKE RAKE</span><h3>A little headwind.</h3><label class="range-label" for="airspeed">Air speed <output id="airspeed-value">5 m/s</output></label><input id="airspeed" type="range" min="1" max="15" step=".5" value="5"/><label class="range-label" for="pitch">Angle of attack <output id="pitch-value">8°</output></label><input id="pitch" type="range" min="-10" max="25" step="1" value="8"/><div class="flow-stat"><span>Dynamic pressure</span><strong id="pressure">15.3 Pa</strong></div><div class="flow-stat"><span>Reynolds number</span><strong id="reynolds">1.0 × 10⁵</strong></div><div class="flow-stat"><span>Sheet mass</span><strong id="mass">5.0 g</strong></div><p>Smoke rides a uniform stream and, where it meets the folded surface, slides along it. Not a fluid solver: no pressure field, lift, or wake is computed. Streaks warm up where they touched paper.<br/>q = ½ρv², Re = ρvL/μ with L = 297 mm, ρ = 1.225 kg/m³, μ = 1.81 × 10⁻⁵ Pa·s.</p></div>
+    <div class="model-label"><span class="tiny-label">DESIGN</span><strong id="model-name">Dart</strong><small id="model-meta">6 folds / A4</small></div>
+    <div class="stage-note" id="stage-note"><span class="pulse"></span> Drag a flap to fold it.</div>
+    <div class="tunnel-panel" id="tunnel-panel" hidden><span class="tiny-label">WIND TUNNEL</span><label class="range-label" for="airspeed">Air speed <output id="airspeed-value">5 m/s</output></label><input id="airspeed" type="range" min="1" max="15" step=".5" value="5"/><label class="range-label" for="pitch">Angle of attack <output id="pitch-value">8°</output></label><input id="pitch" type="range" min="-10" max="25" step="1" value="8"/><div class="flow-stat"><span>Dynamic pressure</span><strong id="pressure">15.3 Pa</strong></div><div class="flow-stat"><span>Reynolds number</span><strong id="reynolds">1.0 × 10⁵</strong></div><div class="flow-stat"><span>Sheet mass</span><strong id="mass">5.0 g</strong></div><p>Smoke rides a uniform stream and, where it meets the folded surface, slides along it. Not a fluid solver: no pressure field, lift, or wake is computed. Streaks warm up where they touched paper.<br/>q = ½ρv², Re = ρvL/μ with L = 297 mm, ρ = 1.225 kg/m³, μ = 1.81 × 10⁻⁵ Pa·s.</p></div>
     <div class="viewport-bottom"><span id="backend">Starting renderer…</span><span id="view-hint">Drag background to orbit <b>·</b> Scroll to zoom</span></div>
     <div class="loading" id="loading">Setting out a fresh sheet…</div>
   </div>
-  <div class="fold-deck"><div class="fold-heading"><div><span class="tiny-label" id="step-count">FOLD 05 / 06</span><h2 id="step-name">Raise the right wing</h2><p id="step-hint">A shallow dihedral gives the wing its shape.</p></div><div class="fold-actions"><button id="new-sheet" class="quiet-button">Fresh sheet</button><button id="custom-crease" class="quiet-button">${icon('cut', 16)} Draw crease</button><button id="next" class="primary-button">Next fold ${icon('arrow', 17)}</button></div></div><div class="crease-options" id="crease-options" hidden></div><div class="timeline"><button id="play" class="play-button" aria-label="Play folding sequence">${icon('play', 17)}</button><button id="undo" class="undo-button" aria-label="Previous fold">${icon('undo', 17)}</button><div class="scrubber"><input id="progress" aria-label="Fold sequence" type="range" min="0" max="6" step=".001" value="4.35"/><div class="timeline-labels"><span>THE SHEET</span><div id="ticks"><span>01</span><span>02</span><span>03</span><span>04</span><span>05</span></div><span>THE PLANE</span></div></div><output id="angle">5°</output></div></div>
-</section></main><footer class="footer"><span>${icon('plane', 13)} Built from a single sheet.</span><span>FOLD. EXPLORE. BEGIN AGAIN.</span><span>Paper Studio <b>© 2026</b></span></footer><div class="toast" id="toast" role="status"></div>`;
+  <div class="fold-deck"><div class="fold-heading"><div><span class="tiny-label" id="step-count">FOLD 05 / 06</span><h2 id="step-name"></h2><p id="step-hint"></p></div><div class="fold-actions"><button id="new-sheet" class="quiet-button">Fresh sheet</button><button id="custom-crease" class="quiet-button">${icon('cut', 16)} Draw crease</button><button id="next" class="primary-button">Next fold ${icon('arrow', 17)}</button></div></div><div class="crease-options" id="crease-options" hidden></div><div class="timeline"><button id="play" class="play-button" aria-label="Play folding sequence">${icon('play', 17)}</button><button id="undo" class="undo-button" aria-label="Previous fold">${icon('undo', 17)}</button><div class="scrubber"><input id="progress" aria-label="Fold sequence" type="range" min="0" max="6" step=".001" value="4.35"/><div class="timeline-labels"><span>FLAT</span><div id="ticks"><span>01</span><span>02</span><span>03</span><span>04</span><span>05</span></div><span>DONE</span></div></div><output id="angle">5°</output></div></div>
+</section></main><footer class="footer"><span>Paper Studio 0.3</span><span></span><span>Local only · nothing is uploaded</span></footer><div class="toast" id="toast" role="status"></div>`;
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const engine = new PaperEngine();
 const audio = new PaperAudio();
@@ -55,7 +55,7 @@ window.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
 window.addEventListener('keydown', () => audio.unlock(), { capture: true });
 function toast(message: string) { get('toast').textContent = message; get('toast').classList.add('visible'); window.setTimeout(() => get('toast').classList.remove('visible'), 3500); }
 function setPlaying(value: boolean) { playing = value; get('play').innerHTML = icon(value ? 'pause' : 'play', 17); get('play').setAttribute('aria-label', value ? 'Pause folding sequence' : 'Play folding sequence'); }
-function setCrease(value: boolean) { scene.creaseMode = value; get('custom-crease').classList.toggle('active', value); get('custom-crease').setAttribute('aria-pressed', String(value)); get('stage-note').innerHTML = `<span class="pulse"></span>${value ? 'Draw a line across the paper. The smaller side will lift.' : 'Grab a flap and pull it over.'}`; if (value) hideCreaseOptions(); }
+function setCrease(value: boolean) { scene.creaseMode = value; get('custom-crease').classList.toggle('active', value); get('custom-crease').setAttribute('aria-pressed', String(value)); get('stage-note').innerHTML = `<span class="pulse"></span>${value ? 'Draw a line across the paper. The smaller side lifts.' : 'Drag a flap to fold it.'}`; if (value) hideCreaseOptions(); }
 function hideCreaseOptions() { get('crease-options').hidden = true; }
 let renderedCrease = '';
 /** The newest crease, while you are on it, shows which flaps can lift without tearing, its side, and how far it closes. */
@@ -82,9 +82,9 @@ function updateSettings() {
   get('paper-name').textContent = paper[0].toUpperCase() + paper.slice(1);
   get<HTMLInputElement>('stiffness').value = String(engine.stiffness); get('stiffness-value').textContent = String(engine.stiffness);
   get<HTMLSelectElement>('stock').value = String(gsm);
-  get('model-name').innerHTML = `${engine.isCustom() ? 'Your design' : engine.design === 'dart' ? 'The Dart' : 'The Glider'} <span>↗</span>`;
+  get('model-name').textContent = engine.isCustom() ? 'Custom' : engine.design === 'dart' ? 'Dart' : 'Glider';
   const layers = engine.layerCount(engine.folds.length);
-  get('model-meta').textContent = `${engine.folds.length} ${engine.folds.length === 1 ? 'fold' : 'folds'} · ${layers} ${layers === 1 ? 'layer' : 'layers'} · A4${engine.isCustom() ? ` · from ${engine.design === 'dart' ? 'the Dart' : 'the Glider'}` : ''}`;
+  get('model-meta').textContent = `${engine.folds.length} ${engine.folds.length === 1 ? 'fold' : 'folds'} · ${layers} ${layers === 1 ? 'layer' : 'layers'} · A4${engine.isCustom() ? ` · from ${engine.design}` : ''}`;
   get<HTMLInputElement>('progress').max = String(engine.folds.length);
   get('ticks').innerHTML = engine.folds.slice(1).map((_, i) => `<span>${String(i + 1).padStart(2, '0')}</span>`).join('');
   get('mass').textContent = `${(.210 * .297 * gsm).toFixed(1)} g`;
@@ -92,9 +92,9 @@ function updateSettings() {
 }
 function updateUI() {
   const i = Math.min(Math.floor(engine.target), engine.folds.length - 1), done = engine.target >= engine.folds.length - .001;
-  get('step-count').textContent = done ? 'READY TO EXPLORE' : `FOLD ${String(i + 1).padStart(2, '0')} / ${String(engine.folds.length).padStart(2, '0')}`;
-  get('step-name').textContent = done ? 'A sheet, transformed.' : engine.folds[i].name;
-  get('step-hint').textContent = done ? (engine.canCrease(engine.folds.length) ? 'Draw another crease, separate the layers, or send it through the smoke.' : 'Orbit your design, inspect the layers, or send it through the smoke.') : engine.folds[i].hint;
+  get('step-count').textContent = done ? 'COMPLETE' : `FOLD ${String(i + 1).padStart(2, '0')} / ${String(engine.folds.length).padStart(2, '0')}`;
+  get('step-name').textContent = done ? 'Finished' : engine.folds[i].name;
+  get('step-hint').textContent = done ? (engine.canCrease(engine.folds.length) ? 'Draw another crease, separate the layers, or open the wind tunnel.' : 'Separate the layers or open the wind tunnel.') : engine.folds[i].hint;
   get<HTMLInputElement>('progress').value = String(engine.progress);
   get<HTMLInputElement>('progress').style.setProperty('--progress', `${engine.progress / engine.folds.length * 100}%`);
   const actualIndex = Math.min(Math.floor(engine.progress), engine.folds.length - 1);
@@ -110,23 +110,23 @@ function updateUI() {
 scene.onFold = value => { setPlaying(false); engine.seek(value); };
 scene.onRelease = value => engine.seek(value);
 scene.onInteract = () => setPlaying(false);
-scene.onCrease = (a, b) => { const result = engine.addFold(a, b); if (typeof result === 'string') { toast(result); return; } setCrease(false); scene.view(); updateSettings(); audio.crease(.7); toast(result.length > 1 ? 'Crease pressed. Choose how much of the stack lifts, then pull it over.' : 'Crease pressed. Pull the flap over, or scrub its angle.'); };
+scene.onCrease = (a, b) => { const result = engine.addFold(a, b); if (typeof result === 'string') { toast(result); return; } setCrease(false); scene.view(); updateSettings(); audio.crease(.7); toast(result.length > 1 ? 'Crease added. Choose what lifts, then drag the flap.' : 'Crease added. Drag the flap or scrub the timeline.'); };
 get('progress').addEventListener('input', event => { setPlaying(false); setCrease(false); engine.seek(Number((event.target as HTMLInputElement).value), true); });
 get('play').onclick = () => { setCrease(false); if (!playing && engine.target >= engine.folds.length - .01) engine.seek(0, true); setPlaying(!playing); };
 get('next').onclick = () => { setPlaying(false); engine.seek(Math.floor(engine.target + .001) + 1); };
 get('undo').onclick = () => { setPlaying(false); engine.seek(Math.max(0, Math.ceil(engine.target - .001) - 1)); };
-get('new-sheet').onclick = () => { setPlaying(false); setCrease(false); engine.setDesign(engine.design); updateSettings(); toast('A fresh sheet. Follow the recipe, or draw your own creases.'); };
+get('new-sheet').onclick = () => { setPlaying(false); setCrease(false); engine.setDesign(engine.design); updateSettings(); toast('Fresh sheet.'); };
 get('custom-crease').onclick = () => {
   setPlaying(false);
   if (scene.creaseMode) { setCrease(false); return; }
   engine.seek(engine.step(), true);
   if (!engine.canCrease()) { toast('No flat paper left to crease here. Step back first.'); return; }
   setCrease(true); scene.view(true);
-  if (engine.step() < engine.folds.length) toast(`Drawing here starts your own design after step ${engine.step()}.`);
+  if (engine.step() < engine.folds.length) toast(`A crease here replaces the recipe after step ${engine.step()}.`);
 };
 get('orbit').onclick = () => scene.view();
 get('top').onclick = () => scene.view(true);
-get('explode').onclick = () => { scene.exploded = scene.exploded ? 0 : 1; get('explode').classList.toggle('active', !!scene.exploded); get('explode').setAttribute('aria-pressed', String(!!scene.exploded)); if (scene.exploded) toast('Layers separated for inspection. Turn off to resume direct folding.'); };
+get('explode').onclick = () => { scene.exploded = scene.exploded ? 0 : 1; get('explode').classList.toggle('active', !!scene.exploded); get('explode').setAttribute('aria-pressed', String(!!scene.exploded)); if (scene.exploded) toast('Layers separated. Turn off to fold again.'); };
 get('roll').onclick = () => { scene.roll = (scene.roll + 1) % 4; };
 get('sound').onclick = () => { audio.unlock(); audio.setEnabled(!audio.enabled); syncSound(); if (audio.enabled) audio.crease(.6); };
 function syncSound() { get('sound').innerHTML = icon(audio.enabled ? 'sound' : 'muted'); get('sound').setAttribute('aria-pressed', String(audio.enabled)); get('sound').classList.toggle('active', !audio.enabled); get('sound').title = audio.enabled ? 'Paper sounds on' : 'Paper sounds off'; }
@@ -152,7 +152,7 @@ get('pitch').oninput = () => { scene.pitch = Number(get<HTMLInputElement>('pitch
 get('airspeed').oninput = () => { scene.windSpeed = Number(get<HTMLInputElement>('airspeed').value); get('airspeed-value').textContent = `${scene.windSpeed} m/s`; get('pressure').textContent = `${(.5 * 1.225 * scene.windSpeed ** 2).toFixed(1)} Pa`; const re = 1.225 * scene.windSpeed * .297 / 1.81e-5; get('reynolds').textContent = `${(re / 10 ** Math.floor(Math.log10(re))).toFixed(1)} × 10${String(Math.floor(Math.log10(re))).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)])}`; };
 get('export').onclick = () => {
   const blob = new Blob([JSON.stringify(engine.serialize(gsm, paper), null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob);
-  const a = document.createElement('a'); a.href = url; a.download = `paper-studio-${engine.design}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); toast('Design saved. Open it here whenever you like.');
+  const a = document.createElement('a'); a.href = url; a.download = `paper-studio-${engine.design}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); toast('Design saved.');
 };
 get('import').onclick = () => get<HTMLInputElement>('import-file').click();
 get('import-file').onchange = async () => {
@@ -160,7 +160,7 @@ get('import-file').onchange = async () => {
   try {
     if (file.size > 100_000) throw new Error('Design file is too large.');
     const data = engine.restore(JSON.parse(await file.text())); paper = ['ivory','blue','coral','sage'].includes(data.paper) ? data.paper : 'ivory'; gsm = [70,80,120].includes(data.gsm) ? data.gsm : 80;
-    scene.setPaper(paper); setMode(false); updateSettings(); toast('Your design is back on the workbench.');
+    scene.setPaper(paper); setMode(false); updateSettings(); toast('Design opened.');
   } catch (error) { toast(error instanceof Error ? error.message : 'Could not open that design.'); } finally { input.value = ''; }
 };
 window.addEventListener('keydown', e => { if ((e.target as HTMLElement).matches('input,select,button,a') || e.ctrlKey || e.metaKey || scene.tunnel) return; if (e.code === 'Space') { e.preventDefault(); get('play').click(); } if (e.key === 'ArrowRight') get('next').click(); if (e.key === 'ArrowLeft') get('undo').click(); });

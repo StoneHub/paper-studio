@@ -249,7 +249,7 @@ export class PaperEngine {
     if (right < .02 || left < .02) return 'Draw the line across the flat paper so both sides have room to fold.';
     const side = (right <= left ? -1 : 1) * (flip ? -1 : 1);
     const n = this.folds.slice(0, step).filter(f => f.name.startsWith(CUSTOM)).length + 1;
-    const fold: Fold = { name: `${CUSTOM} ${n}`, hint: 'Pull the flap over, or scrub its angle.', a, b, side, angle: side < 0 ? Math.PI : -Math.PI };
+    const fold: Fold = { name: `${CUSTOM} ${n}`, hint: 'Drag the flap or scrub the timeline.', a, b, side, angle: side < 0 ? Math.PI : -Math.PI };
     const { groups, blocked } = flaps(this.cache[step], fold);
     if (!groups.length) return blocked ? 'That paper is still attached to a standing flap. Fold it flat first, or crease somewhere else.' : 'Nothing on that side of the line can lift.';
     return fold;
