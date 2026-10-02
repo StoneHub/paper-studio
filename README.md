@@ -21,6 +21,15 @@ npm test
 npm run build
 ```
 
+The document lifecycle browser regressions use an isolated Chromium profile and synthetic designs:
+
+```sh
+npx playwright install chromium
+npm run test:browser
+```
+
+They cover literal imported labels, removal and recreation of the only crease, empty-sheet autosave/reload, export/reopen, and failed recovery. Screenshots and the report are written to ignored `output/document-regressions/`. Set `CHROMIUM_EXECUTABLE_PATH` to use an already installed Chromium, or `PAPER_BROWSER_PORT` if port 5195 is busy.
+
 Requires Node 22.12+ or a compatible newer release. Open the URL printed by Vite. WebGPU is preferred; Three.js falls back to WebGL 2. A secure origin is required for WebGPU, so a phone using a plain LAN HTTP URL will normally use WebGL 2. Fonts come from Google Fonts with local fallbacks; the 3D scene has no remote assets.
 
 Read [the fresh project prompt](REBOOT-PROMPT.md) for the full direction.
@@ -39,6 +48,8 @@ Read [the fresh project prompt](REBOOT-PROMPT.md) for the full direction.
 - Wind tunnel with a smoke rake, adjustable air speed and angle of attack, dynamic pressure, Reynolds number, and A4 mass from paper weight. Streaks that meet the folded surface slide along it and warm up, so you can see where the flow attaches on your own design.
 
 ## Engine boundaries
+
+Portable designs support 0–24 folds and crease endpoints within ±3 of the sheet center in engine coordinates. Editor commands enforce the same bounds as reopening a design; step back to replace later folds when the sequence is full. Removing the final crease leaves a usable flat sheet that can save and reopen. If a browser save cannot be recovered, autosave pauses and the original text stays untouched. Download that unrecovered save before explicitly choosing to replace it with the current design.
 
 This is an area-preserving rigid-panel construction engine with spring-controlled playback and a flat-stack layer model. Flap selection is derived, not guessed: pieces joined by a material edge inside the lifting region move together, and a flap always carries every piece stacked beyond it. The layer order is one consistent global order, not a per-region height map, so a lifted flap is always placed above (or below) everything that stays. Creases can only be pressed into flat states; the finished plane with its wings open is not flat, so step back to fold again. There is no elastic deformation, self-contact for non-flat panels, crumpling, crease plasticity, or validated aerodynamics. Small visual layer offsets prevent z-fighting but are not physical thickness. Paper weight changes the calculated mass; it does not yet change deformation. The smoke is a kinematic illustration: each streak rides a uniform stream and, when it is about to meet the real folded surface, has its velocity turned along that surface, then relaxes back with a little wake jitter. It reads the geometry but computes no pressure field, lift, drag, stability, or turbulence, so it cannot tell a good plane from a bad one; it only shows where the stream would touch the paper at the chosen angle of attack.
 

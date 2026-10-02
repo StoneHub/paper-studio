@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PaperEngine, area, rotate, recipe, flaps, type Panel, type Vertex } from './PaperEngine';
+import { PaperEngine, area, rotate, recipe, flaps, MAX_FOLDS, MAX_COORDINATE, type Panel, type Vertex } from './PaperEngine';
 
 const SHEET_AREA = 5.656;
 const total = (panels: Panel[], material = false) => panels.reduce((sum, p) => sum + area(p.verts, material), 0);
@@ -142,4 +142,73 @@ test('documents round trip, version 1 files migrate, and invalid imports are rej
   assert.throws(() => engine.restore(bad));
   assert.throws(() => engine.restore({ ...engine.serialize(80, 'ivory'), folds: [{ ...bad.folds[0], a: [0, 0], flap: 0 }] }));
   assert.equal(JSON.stringify(engine.serialize(80, 'ivory')), before);
+});
+
+function assertRoundTrip(engine: PaperEngine) {
+  const save = JSON.parse(JSON.stringify(engine.serialize(120, 'sage'))), restored = new PaperEngine();
+  assert.deepEqual(restored.restore(save), save);
+  assert.deepEqual(restored.serialize(120, 'sage'), save);
+  for (const step of [0, engine.folds.length / 2, engine.folds.length]) assert.deepEqual(restored.panels(step), engine.panels(step));
+}
+function snapshot(engine: PaperEngine) {
+  return JSON.stringify({ save: engine.serialize(80, 'ivory'), progress: engine.progress, velocity: engine.velocity, revision: engine.revision, panels: engine.panels() });
+}
+test('create, remove the sole crease, save the empty sheet, and create again', () => {
+  const engine = new PaperEngine(); engine.seek(0, true);
+  assert.equal(typeof engine.addFold([0, -1.414], [0, 1.414]), 'object');
+  engine.seek(1, true); engine.removeLast();
+  assert.equal(engine.folds.length, 0); assert.equal(engine.target, 0);
+  engine.update(.05);
+  assert.equal(engine.progress, 0); assert.equal(engine.canCrease(), true); assert.equal(engine.grab([.5, .5]), null);
+  assert.equal(total(engine.panels()), SHEET_AREA);
+  assertRoundTrip(engine);
+  assert.equal(typeof engine.addFold([-.5, -1.414], [-.5, 1.414]), 'object');
+  assertRoundTrip(engine);
+});
+test('editor and restore share the fold-count boundary, while earlier replacement remains valid', () => {
+  const engine = new PaperEngine(); engine.seek(0, true);
+  for (let i = 0; i < MAX_FOLDS; i++) {
+    assert.equal(typeof engine.addFold([.98 - i * .03, -1.4], [.98 - i * .03, 1.4]), 'object', `crease ${i + 1}`);
+    engine.seek(i + 1, true);
+    assertRoundTrip(engine);
+  }
+  const before = snapshot(engine);
+  assert.match(engine.addFold([.26, -1.4], [.26, 1.4]) as string, /24 folds/);
+  assert.equal(snapshot(engine), before, 'refused 25th fold is atomic');
+  assert.throws(() => engine.restore({ ...engine.serialize(80, 'ivory'), folds: [...engine.folds, engine.folds[0]] }));
+  assert.equal(snapshot(engine), before, 'refused import is atomic');
+  engine.seek(MAX_FOLDS - 1, true);
+  assert.equal(typeof engine.addFold([.26, -1.4], [.26, 1.4]), 'object', 'replacing the final crease does not add a 25th step');
+  assert.equal(engine.folds.length, MAX_FOLDS); assertRoundTrip(engine);
+});
+test('bounded long crease endpoints round trip and invalid endpoint edits never mutate the sheet', () => {
+  const engine = new PaperEngine(); engine.seek(0, true);
+  assert.equal(typeof engine.addFold([0, -MAX_COORDINATE], [0, MAX_COORDINATE]), 'object');
+  assertRoundTrip(engine); engine.seek(0, true);
+  for (const value of [MAX_COORDINATE + .001, 4, Infinity, NaN]) {
+    const before = snapshot(engine);
+    assert.match(engine.addFold([0, -value], [0, value]) as string, /endpoints/);
+    assert.equal(snapshot(engine), before);
+    assert.throws(() => engine.restore({ ...engine.serialize(80, 'ivory'), folds: [{ ...engine.folds[0], a: [0, -value], b: [0, value] }] }));
+    assert.equal(snapshot(engine), before);
+  }
+});
+test('invalid retunes are rejected atomically, and accepted flap and angle bounds restore', () => {
+  const engine = new PaperEngine(); engine.seek(0, true); engine.addFold([0, -1.414], [0, 1.414]);
+  for (const options of [{ flap: 0 }, { flap: 25 }, { flap: 1.5 }, { flap: NaN }, { angle: NaN }, { angle: Infinity }, { angle: 0 }, { angle: Math.PI + .001 }, { flip: true, angle: NaN }]) {
+    const before = snapshot(engine);
+    assert.equal(typeof engine.retune(options), 'string'); assert.equal(snapshot(engine), before);
+  }
+  for (const angle of [Math.PI / 12, Math.PI / 2, Math.PI]) {
+    assert.equal(typeof engine.retune({ flap: MAX_FOLDS, angle }), 'object'); assertRoundTrip(engine);
+  }
+});
+test('empty version 1 saves migrate and malformed fold fields stay rejected without mutation', () => {
+  const engine = new PaperEngine(), empty = { ...engine.serialize(80, 'blue'), version: 1, folds: [], progress: 0 };
+  assert.equal(engine.restore(empty).version, 2); assert.equal(engine.folds.length, 0); assertRoundTrip(engine);
+  const fold = recipe('dart')[0];
+  for (const invalid of [null, { ...fold, a: [0] }, { ...fold, a: [0, 0], b: [0, 0] }, { ...fold, side: 0 }, { ...fold, angle: NaN }, { ...fold, hint: null }, { ...fold, name: {} }, { ...fold, pose: 'sideways' }, { ...fold, materialSide: 0 }]) {
+    const before = snapshot(engine);
+    assert.throws(() => engine.restore({ ...empty, version: 2, folds: [invalid] })); assert.equal(snapshot(engine), before);
+  }
 });

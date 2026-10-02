@@ -8,7 +8,8 @@
     "dev:qr": "node scripts/dev-qr.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "tsx --test src/engine/PaperEngine.test.ts"
+    "test": "node --import tsx --test src/engine/PaperEngine.test.ts",
+    "test:browser": "node scripts/browser-regressions.mjs"
   },
   "dependencies": {
     "three": "^0.185.1"
@@ -16,6 +17,7 @@
   "devDependencies": {
     "@types/node": "^26.4.1",
     "@types/three": "^0.185.4",
+    "playwright": "^1.63.0",
     "qrcode": "^1.5.4",
     "tsx": "^4.23.13",
     "typescript": "^5.5.4",

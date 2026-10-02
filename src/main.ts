@@ -30,7 +30,7 @@ root.innerHTML = `
   <section><h2><span>01</span> Airframe</h2><div class="designs"><button class="design-card selected" data-design="dart" aria-pressed="true">${thumbnail()}<span><strong>Dart</strong><small>7 folds · narrow wings</small></span><span class="radio"></span></button><button class="design-card" data-design="glider" aria-pressed="false">${thumbnail(true)}<span><strong>Glider</strong><small>7 folds · wide wings</small></span><span class="radio"></span></button></div></section>
   <section><h2><span>02</span> Paper stock</h2><div class="swatches" aria-label="Paper color"><button class="swatch selected" data-paper="ivory" aria-label="Ivory paper" aria-pressed="true" style="--swatch:#e9dcc0"></button><button class="swatch" data-paper="blue" aria-label="Blue paper" aria-pressed="false" style="--swatch:#acc8da"></button><button class="swatch" data-paper="coral" aria-label="Coral paper" aria-pressed="false" style="--swatch:#dda58c"></button><button class="swatch" data-paper="sage" aria-label="Sage paper" aria-pressed="false" style="--swatch:#b3c19e"></button><span id="paper-name">Ivory</span></div><label class="select-row" for="stock">Weight <select id="stock"><option value="70">70 gsm · Light</option><option value="80" selected>80 gsm · Classic</option><option value="120">120 gsm · Heavy</option></select></label><div class="stock-note">A4 sheet <span>210 × 297 mm</span></div></section>
   <section class="mechanics"><h2><span>03</span> Fold feel</h2><label class="range-label" for="stiffness">Spring stiffness <output id="stiffness-value">80</output></label><input id="stiffness" type="range" min="20" max="150" value="80"/><div class="range-ends"><span>Soft</span><span>Crisp</span></div><p class="fine-print">Rigid panels. Spring-driven hinges.</p></section>
-  <div class="sidebar-bottom"><button id="import" class="text-button">Open a saved design <span>↗</span></button><input id="import-file" type="file" accept="application/json,.json" hidden/><span class="local-note"><span class="dot"></span> Saved in this browser</span></div>
+  <div class="sidebar-bottom"><button id="import" class="text-button">Open a saved design <span>↗</span></button><input id="import-file" type="file" accept="application/json,.json" hidden/><span class="local-note" role="status"><span class="dot"></span> Saved in this browser</span><div id="recovery-actions" hidden><button id="download-recovery" class="text-button">Download unrecovered save</button><button id="resume-autosave" class="text-button">Use current design instead</button></div></div>
 </aside>
 <section class="studio" aria-label="Paper folding studio">
   <div class="viewport" id="viewport">
@@ -47,8 +47,36 @@ const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getEle
 const engine = new PaperEngine();
 const audio = new PaperAudio();
 let paper = 'ivory', gsm = 80, playing = false, lastStored = '', autosaveClock = 0;
-let storageAvailable = true;
-try { const stored = localStorage.getItem('paper-studio-v1'); if (stored) { const data = engine.restore(JSON.parse(stored)); paper = ['ivory','blue','coral','sage'].includes(data.paper) ? data.paper : 'ivory'; gsm = [70,80,120].includes(data.gsm) ? data.gsm : 80; } } catch { /* Ignore incompatible older saves; keep a usable sheet. */ }
+let storageAvailable = true, unrecoveredSave: string | null = null;
+try {
+  const stored = localStorage.getItem('paper-studio-v1');
+  if (stored !== null) {
+    try {
+      const data = engine.restore(JSON.parse(stored)); paper = ['ivory','blue','coral','sage'].includes(data.paper) ? data.paper : 'ivory'; gsm = [70,80,120].includes(data.gsm) ? data.gsm : 80;
+    } catch {
+      unrecoveredSave = stored;
+      document.querySelector('.local-note')!.textContent = 'Saved design could not be recovered. Autosave is paused.';
+      get('recovery-actions').hidden = false;
+    }
+  }
+} catch {
+  storageAvailable = false;
+  document.querySelector('.local-note')!.textContent = 'Browser storage unavailable. Use Save design to keep your work.';
+}
+function download(text: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const a = document.createElement('a'); a.href = url; a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+get('download-recovery').onclick = () => { if (unrecoveredSave !== null) download(unrecoveredSave, 'paper-studio-unrecovered.json'); };
+get('resume-autosave').onclick = () => {
+  if (!window.confirm('Replace the unrecovered browser save with this current design? Download the unrecovered save first if you want to keep it.')) return;
+  // Write before dismissing the warning. A full/unavailable store must leave recovery data intact.
+  try {
+    const save = JSON.stringify(engine.serialize(gsm, paper)); localStorage.setItem('paper-studio-v1', save); lastStored = save;
+    unrecoveredSave = null; get('recovery-actions').hidden = true;
+    document.querySelector('.local-note')!.textContent = 'Saved in this browser';
+  } catch { toast('Could not save in this browser. Download your designs to keep them.'); }
+};
 const scene = new StudioScene(get('viewport'), engine);
 scene.setPaper(paper);
 window.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
@@ -68,12 +96,13 @@ function renderCreaseOptions() {
   const groups = engine.flapGroups(index), chosen = Math.min(last.flap ?? groups.length, groups.length), degrees = Math.round(Math.abs(last.angle) * 180 / Math.PI);
   let layers = 0;
   const choices = groups.map((g, i) => { layers += g.layers; const n = i + 1; const label = n === groups.length ? 'Whole stack' : n === 1 ? 'Top flap' : `Top ${n} flaps`; return `<button data-flap="${n}" class="${n === chosen ? 'active' : ''}" aria-pressed="${n === chosen}">${label} <small>${layers} ${layers === 1 ? 'layer' : 'layers'}</small></button>`; });
-  bar.innerHTML = `<span class="tiny-label">${last.name.toUpperCase()}</span>${groups.length > 1 ? choices.join('') : ''}<button data-flip>Lift the other side</button><label class="angle">Close to <input type="range" min="15" max="180" step="5" value="${degrees}" aria-label="Crease angle"/><output>${degrees === 180 ? 'flat' : `${degrees}°`}</output></label><span class="gap"></span><button data-remove>Remove crease</button>`;
-  bar.querySelectorAll<HTMLButtonElement>('[data-flap]').forEach(b => b.onclick = () => { setPlaying(false); engine.retune({ flap: Number(b.dataset.flap) }); updateSettings(); });
-  bar.querySelector<HTMLButtonElement>('[data-flip]')!.onclick = () => { setPlaying(false); const before = engine.folds[index].side; engine.retune({ flip: true }); if (engine.folds[index].side === before) toast('The other side is attached to a standing flap and cannot lift.'); updateSettings(); };
+  bar.innerHTML = `<span class="tiny-label"></span>${groups.length > 1 ? choices.join('') : ''}<button data-flip>Lift the other side</button><label class="angle">Close to <input type="range" min="15" max="180" step="5" value="${degrees}" aria-label="Crease angle"/><output>${degrees === 180 ? 'flat' : `${degrees}°`}</output></label><span class="gap"></span><button data-remove>Remove crease</button>`;
+  bar.querySelector('.tiny-label')!.textContent = last.name.toUpperCase();
+  bar.querySelectorAll<HTMLButtonElement>('[data-flap]').forEach(b => b.onclick = () => { setPlaying(false); const result = engine.retune({ flap: Number(b.dataset.flap) }); if (typeof result === 'string') toast(result); updateSettings(); });
+  bar.querySelector<HTMLButtonElement>('[data-flip]')!.onclick = () => { setPlaying(false); const before = engine.folds[index].side; const result = engine.retune({ flip: true }); if (typeof result === 'string') toast(result); else if (engine.folds[index].side === before) toast('The other side is attached to a standing flap and cannot lift.'); updateSettings(); };
   const angle = bar.querySelector<HTMLInputElement>('.angle input')!;
   angle.oninput = () => { const d = Number(angle.value); bar.querySelector('.angle output')!.textContent = d === 180 ? 'flat' : `${d}°`; };
-  angle.onchange = () => { setPlaying(false); engine.retune({ angle: Number(angle.value) * Math.PI / 180 }); updateSettings(); };
+  angle.onchange = () => { setPlaying(false); const result = engine.retune({ angle: Number(angle.value) * Math.PI / 180 }); if (typeof result === 'string') toast(result); updateSettings(); };
   bar.querySelector<HTMLButtonElement>('[data-remove]')!.onclick = () => { setPlaying(false); engine.removeLast(); updateSettings(); toast('Crease removed.'); };
 }
 function updateSettings() {
@@ -82,7 +111,7 @@ function updateSettings() {
   get('paper-name').textContent = paper[0].toUpperCase() + paper.slice(1);
   get<HTMLInputElement>('stiffness').value = String(engine.stiffness); get('stiffness-value').textContent = String(engine.stiffness);
   get<HTMLSelectElement>('stock').value = String(gsm);
-  get('model-name').textContent = engine.isCustom() ? 'Custom' : engine.design === 'dart' ? 'Dart' : 'Glider';
+  get('model-name').textContent = !engine.folds.length ? 'Blank sheet' : engine.isCustom() ? 'Custom' : engine.design === 'dart' ? 'Dart' : 'Glider';
   const layers = engine.layerCount(engine.folds.length);
   get('model-meta').textContent = `${engine.folds.length} ${engine.folds.length === 1 ? 'fold' : 'folds'} · ${layers} ${layers === 1 ? 'layer' : 'layers'} · A4${engine.isCustom() ? ` · from ${engine.design}` : ''}`;
   get<HTMLInputElement>('progress').max = String(engine.folds.length);
@@ -91,15 +120,20 @@ function updateSettings() {
   renderCreaseOptions();
 }
 function updateUI() {
+  const empty = engine.folds.length === 0;
+  get('stage-note').lastChild!.textContent = scene.creaseMode ? 'Draw a line across the paper. The smaller side lifts.' : empty ? 'Draw a crease to start folding.' : 'Drag a flap to fold it.';
   const i = Math.min(Math.floor(engine.target), engine.folds.length - 1), done = engine.target >= engine.folds.length - .001;
-  get('step-count').textContent = done ? 'COMPLETE' : `FOLD ${String(i + 1).padStart(2, '0')} / ${String(engine.folds.length).padStart(2, '0')}`;
-  get('step-name').textContent = done ? 'Finished' : engine.folds[i].name;
-  get('step-hint').textContent = done ? (engine.canCrease(engine.folds.length) ? 'Draw another crease, separate the layers, or open the wind tunnel.' : 'Separate the layers or open the wind tunnel.') : engine.folds[i].hint;
+  get('step-count').textContent = empty ? 'FLAT SHEET' : done ? 'COMPLETE' : `FOLD ${String(i + 1).padStart(2, '0')} / ${String(engine.folds.length).padStart(2, '0')}`;
+  get('step-name').textContent = empty ? 'Your blank sheet' : done ? 'Finished' : engine.folds[i].name;
+  get('step-hint').textContent = empty ? 'Draw a crease to start your own design.' : done ? (engine.canCrease(engine.folds.length) ? 'Draw another crease, separate the layers, or open the wind tunnel.' : 'Separate the layers or open the wind tunnel.') : engine.folds[i].hint;
   get<HTMLInputElement>('progress').value = String(engine.progress);
-  get<HTMLInputElement>('progress').style.setProperty('--progress', `${engine.progress / engine.folds.length * 100}%`);
+  get<HTMLInputElement>('progress').style.setProperty('--progress', `${empty ? 0 : engine.progress / engine.folds.length * 100}%`);
   const actualIndex = Math.min(Math.floor(engine.progress), engine.folds.length - 1);
   const fraction = engine.progress === engine.folds.length ? 1 : engine.progress % 1;
-  get('angle').textContent = `${Math.round(Math.abs(engine.folds[actualIndex].angle) * fraction * 180 / Math.PI)}°`;
+  get('angle').textContent = `${empty ? 0 : Math.round(Math.abs(engine.folds[actualIndex].angle) * fraction * 180 / Math.PI)}°`;
+  get<HTMLInputElement>('progress').disabled = empty || scene.tunnel;
+  get<HTMLButtonElement>('play').disabled = empty || scene.tunnel;
+  get<HTMLButtonElement>('undo').disabled = empty || scene.tunnel || engine.target <= .001;
   get<HTMLButtonElement>('next').disabled = done || scene.tunnel;
   get<HTMLButtonElement>('custom-crease').disabled = scene.tunnel || !engine.canCrease();
   get<HTMLButtonElement>('custom-crease').title = engine.canCrease() ? 'Draw a new crease on the flat paper' : 'No flat paper left to crease here';
@@ -142,17 +176,14 @@ function setMode(tunnel: boolean) {
   get('tunnel-panel').hidden = !tunnel; get('viewport').classList.toggle('is-tunnel', tunnel);
   for (const [id, active] of [['studio-mode', !tunnel], ['tunnel-mode', tunnel]] as const) { get(id).classList.toggle('active', active); get(id).setAttribute('aria-pressed', String(active)); }
   get('stage-note').hidden = tunnel;
-  get<HTMLInputElement>('progress').disabled = tunnel;
-  get<HTMLButtonElement>('play').disabled = tunnel;
-  get<HTMLButtonElement>('undo').disabled = tunnel;
+  updateUI();
 }
 get('studio-mode').onclick = () => setMode(false);
 get('tunnel-mode').onclick = () => setMode(true);
 get('pitch').oninput = () => { scene.pitch = Number(get<HTMLInputElement>('pitch').value); get('pitch-value').textContent = `${scene.pitch}°`; };
 get('airspeed').oninput = () => { scene.windSpeed = Number(get<HTMLInputElement>('airspeed').value); get('airspeed-value').textContent = `${scene.windSpeed} m/s`; get('pressure').textContent = `${(.5 * 1.225 * scene.windSpeed ** 2).toFixed(1)} Pa`; const re = 1.225 * scene.windSpeed * .297 / 1.81e-5; get('reynolds').textContent = `${(re / 10 ** Math.floor(Math.log10(re))).toFixed(1)} × 10${String(Math.floor(Math.log10(re))).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)])}`; };
 get('export').onclick = () => {
-  const blob = new Blob([JSON.stringify(engine.serialize(gsm, paper), null, 2)], { type: 'application/json' }); const url = URL.createObjectURL(blob);
-  const a = document.createElement('a'); a.href = url; a.download = `paper-studio-${engine.design}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); toast('Design saved.');
+  download(JSON.stringify(engine.serialize(gsm, paper), null, 2), `paper-studio-${engine.design}.json`); toast('Design saved.');
 };
 get('import').onclick = () => get<HTMLInputElement>('import-file').click();
 get('import-file').onchange = async () => {
@@ -184,7 +215,7 @@ async function start() {
       }
       lastStep = step;
       autosaveClock += dt;
-      if (autosaveClock > .5 && storageAvailable) {
+      if (autosaveClock > .5 && storageAvailable && unrecoveredSave === null) {
         autosaveClock = 0; const save = JSON.stringify(engine.serialize(gsm, paper));
         if (save !== lastStored) try { localStorage.setItem('paper-studio-v1', save); lastStored = save; } catch { storageAvailable = false; document.querySelector('.local-note')!.textContent = 'Use Save design to keep your work'; }
       }
