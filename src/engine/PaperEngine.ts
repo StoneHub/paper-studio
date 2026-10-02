@@ -30,6 +30,15 @@ export type Document = { format: 'paper-studio'; version: 2; design: Design; fol
 const EPS = 1e-8;
 export const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
 export const CUSTOM = 'Your crease';
+/** Portable document bounds apply equally to import and editor-created creases. */
+export const MAX_FOLDS = 24;
+export const MAX_COORDINATE = 3;
+const point = (p: unknown): p is [number, number] => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= MAX_COORDINATE);
+const validFlap = (flap: unknown): flap is number => Number.isInteger(flap) && (flap as number) >= 1 && (flap as number) <= MAX_FOLDS;
+const validAngle = (angle: unknown): angle is number => typeof angle === 'number' && Number.isFinite(angle) && Math.abs(angle) <= Math.PI;
+function validFold(f: Fold & { materialSide?: number }): boolean {
+  return !!f && point(f.a) && point(f.b) && Math.hypot(f.a[0] - f.b[0], f.a[1] - f.b[1]) >= .01 && [-1, 1].includes(f.side) && validAngle(f.angle) && typeof f.name === 'string' && typeof f.hint === 'string' && (f.flap === undefined || validFlap(f.flap)) && (f.pose === undefined || f.pose === 'upright') && (f.materialSide === undefined || [-1, 1].includes(f.materialSide));
+}
 
 export function recipe(design: Design): Fold[] {
   const inset = design === 'dart' ? 0.586 : 0.82;
@@ -241,6 +250,8 @@ export class PaperEngine {
   /** Proposes a crease on the flat paper of the current step. The smaller flat side lifts unless flipped. */
   proposeFold(a: [number, number], b: [number, number], flip = false): Fold | string {
     const step = this.step();
+    if (step >= MAX_FOLDS) return `A design supports up to ${MAX_FOLDS} folds. Step back or remove a crease first.`;
+    if (!point(a) || !point(b)) return `Keep both crease endpoints within ±${MAX_COORDINATE} of the sheet center.`;
     if (!this.canCrease(step)) return 'There is no flat paper left to crease here. Step back first.';
     if (Math.hypot(b[0] - a[0], b[1] - a[1]) < .2) return 'Draw a longer line through the paper.';
     const probe: Fold = { name: '', hint: '', a, b, side: -1, angle: Math.PI };
@@ -249,7 +260,7 @@ export class PaperEngine {
     if (right < .02 || left < .02) return 'Draw the line across the flat paper so both sides have room to fold.';
     const side = (right <= left ? -1 : 1) * (flip ? -1 : 1);
     const n = this.folds.slice(0, step).filter(f => f.name.startsWith(CUSTOM)).length + 1;
-    const fold: Fold = { name: `${CUSTOM} ${n}`, hint: 'Drag the flap or scrub the timeline.', a, b, side, angle: side < 0 ? Math.PI : -Math.PI };
+    const fold: Fold = { name: `${CUSTOM} ${n}`, hint: 'Drag the flap or scrub the timeline.', a: [...a], b: [...b], side, angle: side < 0 ? Math.PI : -Math.PI };
     const { groups, blocked } = flaps(this.cache[step], fold);
     if (!groups.length) return blocked ? 'That paper is still attached to a standing flap. Fold it flat first, or crease somewhere else.' : 'Nothing on that side of the line can lift.';
     return fold;
@@ -264,9 +275,11 @@ export class PaperEngine {
     return this.flapGroups(step);
   }
   /** Adjusts the newest crease: which flaps lift, which side lifts, or how far it closes. Returns the new flap choices. */
-  retune(options: { flap?: number; flip?: boolean; angle?: number }): FlapGroup[] {
+  retune(options: { flap?: number; flip?: boolean; angle?: number }): FlapGroup[] | string {
     const index = this.folds.length - 1, last = this.folds[index];
     if (index < 0 || !last.name.startsWith(CUSTOM)) return [];
+    if (options.flap !== undefined && !validFlap(options.flap)) return `Choose a whole number of flaps from 1 to ${MAX_FOLDS}.`;
+    if (options.angle !== undefined && (!validAngle(options.angle) || options.angle < Math.PI / 12)) return 'Choose a crease angle from 15° to 180°.';
     let fold: Fold = { ...last };
     if (options.flip) {
       const flipped = { ...fold, side: -fold.side, angle: -fold.angle };
@@ -287,10 +300,9 @@ export class PaperEngine {
   serialize(gsm: number, paper: string): Document { return { format: 'paper-studio', version: 2, design: this.design, folds: this.folds, progress: this.target, stiffness: this.stiffness, gsm, paper }; }
   restore(data: unknown): Document {
     const d = data as Omit<Document, 'version' | 'folds'> & { version: number; folds: (Fold & { materialSide?: number })[] };
-    const point = (p: unknown): p is [number, number] => Array.isArray(p) && p.length === 2 && p.every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= 3);
-    if (!d || d.format !== 'paper-studio' || ![1, 2].includes(d.version) || !['dart', 'glider'].includes(d.design) || !Array.isArray(d.folds) || !d.folds.length || d.folds.length > 24 || !Number.isFinite(d.progress) || !Number.isFinite(d.stiffness) || d.stiffness < 20 || d.stiffness > 150) throw new Error('This is not a supported Paper Studio design.');
-    for (const f of d.folds) if (!f || !point(f.a) || !point(f.b) || Math.hypot(f.a[0] - f.b[0], f.a[1] - f.b[1]) < .01 || ![-1, 1].includes(f.side) || !Number.isFinite(f.angle) || Math.abs(f.angle) > Math.PI || typeof f.name !== 'string' || typeof f.hint !== 'string' || (f.flap !== undefined && !(Number.isInteger(f.flap) && f.flap >= 1 && f.flap <= 24)) || (f.pose !== undefined && f.pose !== 'upright') || (f.materialSide !== undefined && ![-1, 1].includes(f.materialSide))) throw new Error('Invalid fold geometry.');
-    let folds: Fold[] = d.folds.map(f => ({ name: f.name, hint: f.hint, a: f.a, b: f.b, side: f.side, angle: f.angle, ...(f.flap !== undefined && { flap: f.flap }), ...(f.pose !== undefined && { pose: f.pose }) }));
+    if (!d || d.format !== 'paper-studio' || ![1, 2].includes(d.version) || !['dart', 'glider'].includes(d.design) || !Array.isArray(d.folds) || d.folds.length > MAX_FOLDS || !Number.isFinite(d.progress) || !Number.isFinite(d.stiffness) || d.stiffness < 20 || d.stiffness > 150) throw new Error('This is not a supported Paper Studio design.');
+    for (const f of d.folds) if (!validFold(f)) throw new Error('Invalid fold geometry.');
+    let folds: Fold[] = d.folds.map(f => ({ name: f.name, hint: f.hint, a: [...f.a], b: [...f.b], side: f.side, angle: f.angle, ...(f.flap !== undefined && { flap: f.flap }), ...(f.pose !== undefined && { pose: f.pose }) }));
     // Version 1 files held either a full recipe (with a different wing-selection field) or one crease on a fresh sheet.
     if (d.version === 1) folds = folds.length === recipe(d.design).length ? recipe(d.design) : folds.slice(0, 1).map(f => ({ ...f, name: `${CUSTOM} 1` }));
     this.design = d.design; this.folds = folds; this.stiffness = d.stiffness; this.rebuild(); this.seek(d.progress, true);
