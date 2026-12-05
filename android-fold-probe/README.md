@@ -181,6 +181,10 @@ If you do not pass arguments, it defaults to:
 - package: `space.monroe.paperfoldprobe`
 - log lines: `120`
 
+## Release
+
+`.github/workflows/release.yml` at the repo root builds, signs and checks the release APK through the shared workflow in StoneHub/fdroid. Tag a commit `android-vX.Y.Z` equal to `versionName`, with a higher `versionCode`, to publish it as a GitHub release for Monroe's F-Droid repo. The listing text is in `fastlane/metadata/android/` at the repo root. A local `assembleRelease` is unsigned.
+
 ## Notes
 
 - This is intentionally lightweight; no app redesign, test suite, or dependency hardening is introduced here.

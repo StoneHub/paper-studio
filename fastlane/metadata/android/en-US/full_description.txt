@@ -1,0 +1,10 @@
+Paper Fold Probe is a small test app for foldable phones, made while developing Paper Studio. It reads the phone's hinge angle and folding posture and draws a sheet of paper on a tabletop that folds as you fold the phone.
+
+<ul>
+<li>Shows the current hinge angle, the baseline open angle and the fold phase</li>
+<li>Shows the window posture reported by Android's WindowManager (flat, half-open, separating)</li>
+<li>The fold moves to Preview after a meaningful close past the baseline, and to Committed after you close further and reopen</li>
+<li>Reports clearly when the phone has no hinge angle sensor</li>
+</ul>
+
+It needs a foldable phone with a hinge angle sensor, such as a Galaxy Z Fold; on other phones it only reports that the sensor is missing. No permissions, no network access.

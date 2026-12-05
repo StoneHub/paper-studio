@@ -1,0 +1,1 @@
+First release, signed with Paper Fold Probe's permanent key and published through Monroe Stone's F-Droid repo.
