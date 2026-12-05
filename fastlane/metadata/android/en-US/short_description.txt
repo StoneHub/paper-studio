@@ -1,0 +1,1 @@
+Test app that folds a sheet of paper on screen as you fold your foldable phone.

@@ -1,0 +1,27 @@
+# Releases the Android probe in android-fold-probe/ (not the web studio).
+# Tag a commit android-vX.Y.Z, matching versionName in
+# android-fold-probe/app/build.gradle.kts and with a higher versionCode, to
+# publish a signed APK as a GitHub release. Run it by hand on a branch for a
+# dry run. The shared workflow lives in StoneHub/fdroid.
+name: Android release
+
+on:
+  push:
+    tags: ["android-v*"]
+  workflow_dispatch:
+  # Dry run (build, sign, check; no release) whenever the release setup changes.
+  pull_request:
+    paths: [".github/workflows/release.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    uses: StoneHub/fdroid/.github/workflows/android-release.yml@main
+    with:
+      cert-sha256: 8d1205348f36028142ff912547ee74ffee444c8ef8f8f60ead772d8717193b98
+      project-dir: android-fold-probe
+      tag-prefix: android-v
+      asset-name: paper-fold-probe
+    secrets: inherit
