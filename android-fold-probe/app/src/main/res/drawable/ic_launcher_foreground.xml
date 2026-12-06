@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paper Fold Probe launcher foreground: a folded sheet seen edge-on, with the fold angle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Fold angle. -->
+    <path
+        android:pathData="M44.3,52.9A20,20 0,0 1,65.5 59.4"
+        android:strokeWidth="3.5"
+        android:strokeColor="#E8B57A"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- The two halves of the sheet. -->
+    <path
+        android:pathData="M50,72L38,32"
+        android:strokeWidth="6"
+        android:strokeColor="#F4E7D4"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M50,72L82,46"
+        android:strokeWidth="6"
+        android:strokeColor="#D8C2A3"
+        android:strokeLineCap="round" />
+    <!-- The crease. -->
+    <path
+        android:pathData="M50,72m-4.5,0a4.5,4.5 0,1 0,9 0a4.5,4.5 0,1 0,-9 0z"
+        android:fillColor="#E8B57A" />
+</vector>
