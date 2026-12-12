@@ -8,10 +8,12 @@
     "dev:qr": "node scripts/dev-qr.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node --import tsx --test src/engine/PaperEngine.test.ts",
-    "test:browser": "node scripts/browser-regressions.mjs"
+    "test": "node --import tsx --test src/engine/PaperEngine.test.ts src/engine/nedo/SoftSheetSolver.test.ts",
+    "test:browser": "node scripts/browser-regressions.mjs",
+    "test:flex": "node scripts/verify-webgpu-flex.mjs"
   },
   "dependencies": {
+    "nedo-web-sim": "^0.5.0",
     "three": "^0.185.1"
   },
   "devDependencies": {

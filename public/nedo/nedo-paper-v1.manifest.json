@@ -1,0 +1,331 @@
+{
+  "format": "NEDW",
+  "version": 1,
+  "checkpoint": "nedo-paper-v1",
+  "license": "Apache-2.0",
+  "network": {
+    "modelKind": "deformable-v1",
+    "inputSize": 9,
+    "width": 96,
+    "depth": 1,
+    "vectorSize": 3,
+    "scaleSize": 3,
+    "historyWindow": 1,
+    "scaleResponse": "original",
+    "initialScale": 9.999999747378752e-05,
+    "paramCount": 113574,
+    "layerNormEps": 1e-05,
+    "minLogScale": -20.0
+  },
+  "artifacts": {
+    "fp32": {
+      "file": "nedo-paper-v1.fp32.nedw",
+      "byteLength": 454328,
+      "sha256": "5ea900ccdae7b646a47c679e3f67a111455812aecd3d2f5c698a86d5ba0a789d",
+      "payloadCrc32": 3389813576
+    },
+    "fp16": {
+      "file": "nedo-paper-v1.fp16.nedw",
+      "byteLength": 227180,
+      "sha256": "1bbfe0770c3ad84ec7258c58e305337818971bdd3f80282c8633db9fd5e9fbfd",
+      "payloadCrc32": 1589043647
+    }
+  },
+  "tensors": [
+    {
+      "name": "input_encoder.0.weight",
+      "shape": [
+        96,
+        9
+      ],
+      "numel": 864,
+      "elementOffset": 0,
+      "fp32ByteOffset": 32,
+      "fp16ByteOffset": 32
+    },
+    {
+      "name": "input_encoder.0.bias",
+      "shape": [
+        96
+      ],
+      "numel": 96,
+      "elementOffset": 864,
+      "fp32ByteOffset": 3488,
+      "fp16ByteOffset": 1760
+    },
+    {
+      "name": "input_encoder.2.weight",
+      "shape": [
+        96,
+        96
+      ],
+      "numel": 9216,
+      "elementOffset": 960,
+      "fp32ByteOffset": 3872,
+      "fp16ByteOffset": 1952
+    },
+    {
+      "name": "input_encoder.2.bias",
+      "shape": [
+        96
+      ],
+      "numel": 96,
+      "elementOffset": 10176,
+      "fp32ByteOffset": 40736,
+      "fp16ByteOffset": 20384
+    },
+    {
+      "name": "blocks.0.norm1.weight",
+      "shape": [
+        96
+      ],
+      "numel": 96,
+      "elementOffset": 10272,
+      "fp32ByteOffset": 41120,
+      "fp16ByteOffset": 20576
+    },
+    {
+      "name": "blocks.0.norm1.bias",
+      "shape": [
+        96
+      ],
+      "numel": 96,
+      "elementOffset": 10368,
+      "fp32ByteOffset": 41504,
+      "fp16ByteOffset": 20768
+    },
+    {
+      "name": "blocks.0.projection.weight",
+      "shape": [
+        96,
+        96
+      ],
+      "numel": 9216,
+      "elementOffset": 10464,
+      "fp32ByteOffset": 41888,
+      "fp16ByteOffset": 20960
+    },
+    {
+      "name": "blocks.0.projection.bias",
+      "shape": [
+        96
+      ],
+      "numel": 96,
+      "elementOffset": 19680,
+      "fp32ByteOffset": 78752,
+      "fp16ByteOffset": 39392
+    },
+    {
+      "name": "blocks.0.norm2.weight",
+      "shape": [
+        96
+      ],
+      "numel": 96,
+      "elementOffset": 19776,
+      "fp32ByteOffset": 79136,
+      "fp16ByteOffset": 39584
+    },
+    {
+      "name": "blocks.0.norm2.bias",
+      "shape": [
+        96
+      ],
+      "numel": 96,
+      "elementOffset": 19872,
+      "fp32ByteOffset": 79520,
+      "fp16ByteOffset": 39776
+    },
+    {
+      "name": "blocks.0.mlp.0.weight",
+      "shape": [
+        384,
+        96
+      ],
+      "numel": 36864,
+      "elementOffset": 19968,
+      "fp32ByteOffset": 79904,
+      "fp16ByteOffset": 39968
+    },
+    {
+      "name": "blocks.0.mlp.0.bias",
+      "shape": [
+        384
+      ],
+      "numel": 384,
+      "elementOffset": 56832,
+      "fp32ByteOffset": 227360,
+      "fp16ByteOffset": 113696
+    },
+    {
+      "name": "blocks.0.mlp.2.weight",
+      "shape": [
+        96,
+        384
+      ],
+      "numel": 36864,
+      "elementOffset": 57216,
+      "fp32ByteOffset": 228896,
+      "fp16ByteOffset": 114464
+    },
+    {
+      "name": "blocks.0.mlp.2.bias",
+      "shape": [
+        96
+      ],
+      "numel": 96,
+      "elementOffset": 94080,
+      "fp32ByteOffset": 376352,
+      "fp16ByteOffset": 188192
+    },
+    {
+      "name": "output_norm.weight",
+      "shape": [
+        96
+      ],
+      "numel": 96,
+      "elementOffset": 94176,
+      "fp32ByteOffset": 376736,
+      "fp16ByteOffset": 188384
+    },
+    {
+      "name": "output_norm.bias",
+      "shape": [
+        96
+      ],
+      "numel": 96,
+      "elementOffset": 94272,
+      "fp32ByteOffset": 377120,
+      "fp16ByteOffset": 188576
+    },
+    {
+      "name": "direction_head.0.weight",
+      "shape": [
+        96,
+        96
+      ],
+      "numel": 9216,
+      "elementOffset": 94368,
+      "fp32ByteOffset": 377504,
+      "fp16ByteOffset": 188768
+    },
+    {
+      "name": "direction_head.0.bias",
+      "shape": [
+        96
+      ],
+      "numel": 96,
+      "elementOffset": 103584,
+      "fp32ByteOffset": 414368,
+      "fp16ByteOffset": 207200
+    },
+    {
+      "name": "direction_head.2.weight",
+      "shape": [
+        3,
+        96
+      ],
+      "numel": 288,
+      "elementOffset": 103680,
+      "fp32ByteOffset": 414752,
+      "fp16ByteOffset": 207392
+    },
+    {
+      "name": "direction_head.2.bias",
+      "shape": [
+        3
+      ],
+      "numel": 3,
+      "elementOffset": 103968,
+      "fp32ByteOffset": 415904,
+      "fp16ByteOffset": 207968
+    },
+    {
+      "name": "scale_head.0.weight",
+      "shape": [
+        96,
+        96
+      ],
+      "numel": 9216,
+      "elementOffset": 103971,
+      "fp32ByteOffset": 415916,
+      "fp16ByteOffset": 207974
+    },
+    {
+      "name": "scale_head.0.bias",
+      "shape": [
+        96
+      ],
+      "numel": 96,
+      "elementOffset": 113187,
+      "fp32ByteOffset": 452780,
+      "fp16ByteOffset": 226406
+    },
+    {
+      "name": "scale_head.2.weight",
+      "shape": [
+        3,
+        96
+      ],
+      "numel": 288,
+      "elementOffset": 113283,
+      "fp32ByteOffset": 453164,
+      "fp16ByteOffset": 226598
+    },
+    {
+      "name": "scale_head.2.bias",
+      "shape": [
+        3
+      ],
+      "numel": 3,
+      "elementOffset": 113571,
+      "fp32ByteOffset": 454316,
+      "fp16ByteOffset": 227174
+    }
+  ],
+  "metadata": {
+    "baseCheckpoint": "nedo-2026-12-05.fp32.nedw",
+    "optimizer": "adamw",
+    "totalSteps": 2500,
+    "bestStep": 2000,
+    "batchSize": 8,
+    "poolSize": 24,
+    "lrMax": 6e-05,
+    "lrMin": 3e-06,
+    "seed": 2026,
+    "acceptedEpisodeSteps": 19993,
+    "rejectedEpisodeSteps": 7,
+    "episodesSpawned": 85,
+    "elapsedSec": 247.79,
+    "baselineAggregate": {
+      "geomean_e_ratio_10": 0.0032191871992202077,
+      "geomean_e_ratio_20": 0.001684410467463538,
+      "geomean_e_ratio_30": 0.0014096924160648587,
+      "geomean_grad_ratio_20": 0.005207699099922964,
+      "geomean_rollout_e_ratio": 0.07649060356307737,
+      "mean_edge_strain_rms_pct": 1.0044902946505792,
+      "mean_area_strain_rms_pct": 0.9543962159413094,
+      "mean_panel_flatness_deg": 24.029016479211652,
+      "mean_crease_error_deg": 78.54329014491124,
+      "all_finite": true
+    },
+    "bestAggregate": {
+      "geomean_e_ratio_10": 0.0030280856788860474,
+      "geomean_e_ratio_20": 0.0015816464098005996,
+      "geomean_e_ratio_30": 0.0013288981199617708,
+      "geomean_grad_ratio_20": 0.004822690475240682,
+      "geomean_rollout_e_ratio": 0.05631182915834497,
+      "mean_edge_strain_rms_pct": 0.4198238952439619,
+      "mean_area_strain_rms_pct": 0.356457471437974,
+      "mean_panel_flatness_deg": 18.1016285713778,
+      "mean_crease_error_deg": 63.74421119548653,
+      "all_finite": true
+    },
+    "fp16QuantizationDelta": {
+      "max_vertex_pos_diff_m": 0.0008442354654024668,
+      "mean_vertex_pos_diff_m": 6.390481215540347e-05,
+      "max_rel_energy_diff": 0.01868921817435279,
+      "fp32_geomean_e_ratio_20": 0.001581776429125842,
+      "fp16_geomean_e_ratio_20": 0.0015811799890703656
+    }
+  }
+}

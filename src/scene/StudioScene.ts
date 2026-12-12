@@ -2,9 +2,20 @@ import * as T from 'three/webgpu';
 import { color, mix, uv, sin, fract, dot, vec2, float, faceDirection } from 'three/tsl';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PaperEngine, clamp, type Panel, type V3 } from '../engine/PaperEngine';
+import {
+  exportFoldedGeometryHandoff,
+  type FoldedGeometryHandoff,
+} from '../engine/nedo/foldedMesh';
+import {
+  SoftSheetSolver,
+  type FlexBackendKind,
+  type FlexTelemetry,
+  type FlexWeightPreset,
+} from '../engine/nedo/SoftSheetSolver';
 
 type Grab = { index: number; path: (fraction: number) => V3 };
 type Drag = { id: number; x: number; y: number; progress: number; point: [number, number] | null; grab: Grab | null; fraction: number };
+type FlexDrag = { id: number; plane: T.Plane; vertexIndex: number };
 
 export class StudioScene {
   readonly scene = new T.Scene();
@@ -43,13 +54,18 @@ export class StudioScene {
   roll = 0;
   wireframe = false;
   creaseMode = false;
+  flexMode = false;
+  readonly flex = new SoftSheetSolver();
   onFold: (value: number) => void = () => {};
   onRelease: (value: number) => void = () => {};
   onCrease: (a: [number, number], b: [number, number]) => void = () => {};
   onInteract: () => void = () => {};
   backend = 'Initializing';
   private dragging: Drag | null = null;
+  private flexDragging: FlexDrag | null = null;
   private pointerIds = new Set<number>();
+  private flexEdgePositions: Float32Array | null = null;
+  private flexPinnedSet = new Set<number>();
 
   constructor(private host: HTMLElement, readonly engine: PaperEngine) {
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -115,7 +131,7 @@ export class StudioScene {
     this.material.needsUpdate = true;
   }
   setWireframe(value: boolean) { this.wireframe = value; this.material.wireframe = value; }
-  view(top = false) { this.camera.position.set(...(top ? [0, 7.8, .001] : [3.1, 4.1, 5.6]) as [number, number, number]); this.controls.target.set(0, .6, 0); this.controls.update(); }
+  view(top = false) { this.camera.position.set(...(top ? [0, 7.8, .001] : [3.1, 4.1, 5.6]) as [number, number, number]); this.controls.target.set(0, .6, 0); this.controls.update(); this.camera.updateMatrixWorld(); }
   private resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     // A collapsed layout pass reports zero; WebGPU refuses zero-sized swapchain textures, so wait for real dimensions.
@@ -158,23 +174,130 @@ export class StudioScene {
     this.guide.geometry = new T.BufferGeometry().setFromPoints([new T.Vector3(a[0], .06, a[1]), new T.Vector3(b[0], .06, b[1])]);
     this.guide.computeLineDistances();
   }
-  render(dt: number, elapsed: number) {
-    const changed = Math.abs(this.lastProgress - this.engine.progress) > .000001 || this.exploded !== this.lastExploded || this.lastRevision !== this.engine.revision;
-    if (changed) {
-      this.rebuild(this.engine.panels()); this.lastProgress = this.engine.progress; this.lastExploded = this.exploded; this.lastRevision = this.engine.revision;
-    }
-    // The recipe marks the fold at which the model should stand on its spine. Creases are drawn on a flat table.
+  currentRollTarget(): number {
     const upright = this.engine.folds.findIndex(f => f.pose === 'upright');
-    // Standing on the spine means rolling so the closed centreline crease points down and the wings open upward.
     const pose = upright < 0 ? 0 : -Math.PI / 2 * clamp(this.engine.progress - upright, 0, 1);
-    const rollTarget = this.creaseMode ? 0 : pose + this.roll * Math.PI / 2;
+    return this.creaseMode ? 0 : pose + this.roll * Math.PI / 2;
+  }
+  async enterFlex(options: {
+    gsm: number;
+    stiffness: number;
+    weightPreset?: FlexWeightPreset;
+    preferredBackend?: FlexBackendKind;
+    subdivisions?: number;
+  }): Promise<FlexTelemetry> {
+    this.flexDragging = null;
+    this.dragging = null;
+    this.controls.enabled = true;
+    const rollTarget = this.currentRollTarget();
+    const preferred =
+      options.preferredBackend ??
+      (this.backend.includes('WebGPU') ? 'webgpu' : 'cpu-ref');
+    const telemetry = await this.flex.init({
+      panels: this.engine.panels(),
+      gsm: options.gsm,
+      stiffness: options.stiffness,
+      rollRad: rollTarget,
+      weightPreset: options.weightPreset ?? 'trained',
+      preferredBackend: preferred,
+      subdivisions: options.subdivisions ?? 2,
+    });
+    const mesh = this.flex.mesh;
+    const posWorld = this.flex.currentPositionsWorld;
+    if (!mesh || !posWorld) {
+      this.flexMode = false;
+      return telemetry;
+    }
+    this.flexMode = true;
+    this.flexPinnedSet = new Set(mesh.pinnedVertices);
+    this.geometry.dispose();
+    this.geometry.deleteAttribute('normal');
+    this.geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(posWorld), 3));
+    this.geometry.setAttribute('uv', new T.BufferAttribute(new Float32Array(mesh.renderUvs), 2));
+    this.geometry.setIndex(new T.BufferAttribute(new Uint32Array(mesh.triangles), 1));
+    this.geometry.computeVertexNormals();
+    this.geometry.computeBoundingSphere();
+
+    this.flexEdgePositions = new Float32Array(mesh.creaseEdges.length * 3);
+    this.syncFlexEdges(posWorld, mesh.creaseEdges);
+    this.edgesGeometry.dispose();
+    this.edgesGeometry.setAttribute('position', new T.BufferAttribute(this.flexEdgePositions, 3));
+    this.edgesGeometry.computeBoundingSphere();
+    return telemetry;
+  }
+  exitFlex() {
+    this.flexDragging = null;
+    this.flex.dispose();
+    this.flexEdgePositions = null;
+    this.flexPinnedSet.clear();
+    if (!this.flexMode) return;
+    this.flexMode = false;
+    this.geometry.setIndex(null);
+    this.lastRevision = -1;
+    this.rebuild(this.engine.panels());
+    this.lastProgress = this.engine.progress;
+    this.lastExploded = this.exploded;
+    this.lastRevision = this.engine.revision;
+  }
+  exportHandoff(gsm: number, paper: string): FoldedGeometryHandoff {
+    return exportFoldedGeometryHandoff(this.engine.panels(), {
+      design: this.engine.design,
+      progress: this.engine.progress,
+      gsm,
+      paper,
+      uprightRollRad: this.currentRollTarget(),
+      groupPositionWorld: [this.group.position.x, this.group.position.y, this.group.position.z],
+      groupYawRad: this.group.rotation.y,
+    });
+  }
+  private syncFlexEdges(positionsWorld: Float32Array, creaseEdges: Uint32Array) {
+    if (!this.flexEdgePositions) return;
+    const out = this.flexEdgePositions;
+    for (let i = 0; i < creaseEdges.length; i++) {
+      const v = creaseEdges[i];
+      out[i * 3] = positionsWorld[v * 3];
+      out[i * 3 + 1] = positionsWorld[v * 3 + 1];
+      out[i * 3 + 2] = positionsWorld[v * 3 + 2];
+    }
+  }
+  private syncFlexGeometry() {
+    const mesh = this.flex.mesh;
+    const posWorld = this.flex.currentPositionsWorld;
+    if (!mesh || !posWorld) return;
+    const posAttr = this.geometry.getAttribute('position') as T.BufferAttribute | undefined;
+    if (posAttr && posAttr.array.length === posWorld.length) {
+      (posAttr.array as Float32Array).set(posWorld);
+      posAttr.needsUpdate = true;
+      this.geometry.computeVertexNormals();
+      this.geometry.computeBoundingSphere();
+    }
+    if (this.flexEdgePositions) {
+      this.syncFlexEdges(posWorld, mesh.creaseEdges);
+      const edgeAttr = this.edgesGeometry.getAttribute('position') as T.BufferAttribute | undefined;
+      if (edgeAttr) {
+        edgeAttr.needsUpdate = true;
+        this.edgesGeometry.computeBoundingSphere();
+      }
+    }
+  }
+  render(dt: number, elapsed: number) {
+    if (this.flexMode && this.flex.active) {
+      void this.flex.stepAndSync(2);
+      this.syncFlexGeometry();
+    } else {
+      const changed = Math.abs(this.lastProgress - this.engine.progress) > .000001 || this.exploded !== this.lastExploded || this.lastRevision !== this.engine.revision;
+      if (changed) {
+        this.rebuild(this.engine.panels()); this.lastProgress = this.engine.progress; this.lastExploded = this.exploded; this.lastRevision = this.engine.revision;
+      }
+    }
+    const rollTarget = this.currentRollTarget();
     this.group.rotation.z += (rollTarget - this.group.rotation.z) * (1 - Math.exp(-dt * 12));
     // The wind tunnel meets the model head-on; the studio keeps a slight presentation yaw.
     this.group.rotation.y += ((this.tunnel ? 0 : -.4) - this.group.rotation.y) * (1 - Math.exp(-dt * 6));
     // Pitch is the outermost rotation, so it tilts the posed model nose-up against the stream.
     this.group.rotation.x += ((this.tunnel ? this.pitch * Math.PI / 180 : 0) - this.group.rotation.x) * (1 - Math.exp(-dt * 6));
     this.smoke.forEach(l => { l.visible = this.tunnel; });
-    this.guide.visible = !this.tunnel && !!this.engine.folds.length && this.engine.progress < this.engine.folds.length - .01 && !this.exploded || (this.creaseMode && !!this.dragging?.point);
+    this.guide.visible = !this.flexMode && (!this.tunnel && !!this.engine.folds.length && this.engine.progress < this.engine.folds.length - .01 && !this.exploded || (this.creaseMode && !!this.dragging?.point));
     if (this.tunnel) this.updateSmoke(dt); else this.smokeState.fill(-1);
     void elapsed;
     // Pointer travel across paper this frame becomes a 0–1 contact intensity for the rustle.
@@ -268,14 +391,55 @@ export class StudioScene {
     for (let i = 0; i < 24; i++) { const m1 = lo + (hi - lo) / 3, m2 = hi - (hi - lo) / 3; if (gap(m1) < gap(m2)) hi = m2; else lo = m1; }
     return (lo + hi) / 2;
   }
+  private nearestFreeFlexVertex(hit: T.Intersection): number {
+    const pos = this.flex.currentPositionsWorld;
+    if (!pos) return -1;
+    const localHit = this.group.worldToLocal(hit.point.clone());
+    const candidates: number[] = hit.face ? [hit.face.a, hit.face.b, hit.face.c] : [];
+    let best = -1;
+    let bestDist = Infinity;
+    for (const v of candidates) {
+      if (this.flexPinnedSet.has(v)) continue;
+      const d = Math.hypot(pos[v * 3] - localHit.x, pos[v * 3 + 1] - localHit.y, pos[v * 3 + 2] - localHit.z);
+      if (d < bestDist) { bestDist = d; best = v; }
+    }
+    if (best >= 0) return best;
+    const count = pos.length / 3;
+    for (let v = 0; v < count; v++) {
+      if (this.flexPinnedSet.has(v)) continue;
+      const d = Math.hypot(pos[v * 3] - localHit.x, pos[v * 3 + 1] - localHit.y, pos[v * 3 + 2] - localHit.z);
+      if (d < bestDist) { bestDist = d; best = v; }
+    }
+    return best;
+  }
   private setupPointer() {
     const canvas = this.renderer.domElement;
     canvas.addEventListener('pointerdown', event => {
       this.pointerIds.add(event.pointerId);
-      if (this.pointerIds.size > 1) { this.dragging = null; this.controls.enabled = true; return; }
+      if (this.pointerIds.size > 1) {
+        this.dragging = null;
+        if (this.flexDragging) { this.flex.endGrab(); this.flexDragging = null; }
+        this.controls.enabled = true;
+        return;
+      }
       if (event.button !== 0 || this.tunnel || this.exploded) return;
       this.cast(event);
       const hit = this.raycaster.intersectObject(this.mesh)[0];
+      if (this.flexMode && this.flex.active) {
+        if (!hit) return;
+        const vid = this.nearestFreeFlexVertex(hit);
+        if (vid < 0) return;
+        const normal = this.camera.getWorldDirection(new T.Vector3()).negate();
+        const plane = new T.Plane().setFromNormalAndCoplanarPoint(normal, hit.point);
+        const localPt = this.group.worldToLocal(hit.point.clone());
+        this.onInteract();
+        this.controls.enabled = false;
+        this.flex.beginGrab(vid, [localPt.x, localPt.y, localPt.z]);
+        this.flexDragging = { id: event.pointerId, plane, vertexIndex: vid };
+        canvas.setPointerCapture(event.pointerId);
+        canvas.style.cursor = 'grabbing';
+        return;
+      }
       if (!hit && !this.creaseMode) return;
       const grab = this.creaseMode ? null : this.grabAt(event);
       this.onInteract(); this.controls.enabled = false;
@@ -283,11 +447,26 @@ export class StudioScene {
       canvas.setPointerCapture(event.pointerId); canvas.style.cursor = 'grabbing';
     }, { capture: true });
     canvas.addEventListener('pointermove', event => {
+      if (this.flexDragging) {
+        if (this.flexDragging.id !== event.pointerId) return;
+        this.contactDistance += Math.hypot(event.movementX, event.movementY);
+        this.cast(event);
+        const worldPt = new T.Vector3();
+        if (this.raycaster.ray.intersectPlane(this.flexDragging.plane, worldPt)) {
+          const localPt = this.group.worldToLocal(worldPt);
+          this.flex.moveGrab([localPt.x, localPt.y, localPt.z]);
+        }
+        return;
+      }
       if (!this.dragging) {
         if (this.tunnel || this.exploded || this.pointerIds.size) return;
         this.cast(event);
         const hit = this.raycaster.intersectObject(this.mesh)[0];
         if (hit) this.contactDistance += Math.hypot(event.movementX, event.movementY);
+        if (this.flexMode && this.flex.active) {
+          canvas.style.cursor = hit ? 'grab' : '';
+          return;
+        }
         canvas.style.cursor = this.creaseMode ? 'crosshair' : hit?.uv && this.engine.grab([hit.uv.x * 2 - 1, hit.uv.y * 2.828 - 1.414]) ? 'grab' : '';
         return;
       }
@@ -303,6 +482,14 @@ export class StudioScene {
     });
     const finish = (event: PointerEvent) => {
       this.pointerIds.delete(event.pointerId);
+      if (this.flexDragging?.id === event.pointerId) {
+        this.flex.endGrab();
+        this.flexDragging = null;
+        this.controls.enabled = true;
+        canvas.style.cursor = '';
+        if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+        return;
+      }
       if (this.dragging?.id === event.pointerId) {
         const { grab, fraction, point } = this.dragging;
         if (event.type !== 'pointercancel' && this.creaseMode && point) { const end = this.flatPoint(event); if (end) this.onCrease(point, end); }
@@ -314,6 +501,6 @@ export class StudioScene {
       }
     };
     canvas.addEventListener('pointerup', finish); canvas.addEventListener('pointercancel', finish);
-    canvas.addEventListener('pointerleave', () => { if (!this.dragging) canvas.style.cursor = ''; });
+    canvas.addEventListener('pointerleave', () => { if (!this.dragging && !this.flexDragging) canvas.style.cursor = ''; });
   }
 }

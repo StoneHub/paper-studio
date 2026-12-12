@@ -1,5 +1,6 @@
 import './styles.css';
 import { PaperEngine, clamp, CUSTOM, type Design, type FlapGroup } from './engine/PaperEngine';
+import type { FlexBackendKind, FlexWeightPreset } from './engine/nedo/SoftSheetSolver';
 import { StudioScene } from './scene/StudioScene';
 import { PaperAudio } from './audio/PaperAudio';
 
@@ -29,7 +30,7 @@ root.innerHTML = `
   <div class="sidebar-heading"><span>SETTINGS</span><span class="dot"></span></div>
   <section><h2><span>01</span> Airframe</h2><div class="designs"><button class="design-card selected" data-design="dart" aria-pressed="true">${thumbnail()}<span><strong>Dart</strong><small>7 folds · narrow wings</small></span><span class="radio"></span></button><button class="design-card" data-design="glider" aria-pressed="false">${thumbnail(true)}<span><strong>Glider</strong><small>7 folds · wide wings</small></span><span class="radio"></span></button></div></section>
   <section><h2><span>02</span> Paper stock</h2><div class="swatches" aria-label="Paper color"><button class="swatch selected" data-paper="ivory" aria-label="Ivory paper" aria-pressed="true" style="--swatch:#e9dcc0"></button><button class="swatch" data-paper="blue" aria-label="Blue paper" aria-pressed="false" style="--swatch:#acc8da"></button><button class="swatch" data-paper="coral" aria-label="Coral paper" aria-pressed="false" style="--swatch:#dda58c"></button><button class="swatch" data-paper="sage" aria-label="Sage paper" aria-pressed="false" style="--swatch:#b3c19e"></button><span id="paper-name">Ivory</span></div><label class="select-row" for="stock">Weight <select id="stock"><option value="70">70 gsm · Light</option><option value="80" selected>80 gsm · Classic</option><option value="120">120 gsm · Heavy</option></select></label><div class="stock-note">A4 sheet <span>210 × 297 mm</span></div></section>
-  <section class="mechanics"><h2><span>03</span> Fold feel</h2><label class="range-label" for="stiffness">Spring stiffness <output id="stiffness-value">80</output></label><input id="stiffness" type="range" min="20" max="150" value="80"/><div class="range-ends"><span>Soft</span><span>Crisp</span></div><p class="fine-print">Rigid panels. Spring-driven hinges.</p></section>
+  <section class="mechanics"><h2><span>03</span> Fold feel</h2><label class="range-label" for="stiffness">Spring stiffness <output id="stiffness-value">80</output></label><input id="stiffness" type="range" min="20" max="150" value="80"/><div class="range-ends"><span>Soft</span><span>Crisp</span></div><div class="flex-controls"><button id="flex-mode" class="flex-toggle" aria-pressed="false">Live flex</button><div id="flex-panel" class="flex-panel" hidden><label class="select-row" for="flex-weights">Weights <select id="flex-weights"><option value="trained" selected>Trained (paper-v1)</option><option value="stock">Stock (2026-12-05)</option></select></label><div class="flex-actions"><button id="flex-impulse" class="quiet-button">Flex wings</button><button id="flex-reset" class="quiet-button">Reset</button></div><div class="flex-stats" id="flex-stats" role="status"></div></div></div></section>
   <div class="sidebar-bottom"><button id="import" class="text-button">Open a saved design <span>↗</span></button><input id="import-file" type="file" accept="application/json,.json" hidden/><span class="local-note" role="status"><span class="dot"></span> Saved in this browser</span><div id="recovery-actions" hidden><button id="download-recovery" class="text-button">Download unrecovered save</button><button id="resume-autosave" class="text-button">Use current design instead</button></div></div>
 </aside>
 <section class="studio" aria-label="Paper folding studio">
@@ -47,6 +48,7 @@ const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getEle
 const engine = new PaperEngine();
 const audio = new PaperAudio();
 let paper = 'ivory', gsm = 80, playing = false, lastStored = '', autosaveClock = 0;
+let flexWeightPreset: FlexWeightPreset = 'trained', flexPending = false;
 let storageAvailable = true, unrecoveredSave: string | null = null;
 try {
   const stored = localStorage.getItem('paper-studio-v1');
@@ -83,7 +85,69 @@ window.addEventListener('pointerdown', () => audio.unlock(), { capture: true });
 window.addEventListener('keydown', () => audio.unlock(), { capture: true });
 function toast(message: string) { get('toast').textContent = message; get('toast').classList.add('visible'); window.setTimeout(() => get('toast').classList.remove('visible'), 3500); }
 function setPlaying(value: boolean) { playing = value; get('play').innerHTML = icon(value ? 'pause' : 'play', 17); get('play').setAttribute('aria-label', value ? 'Pause folding sequence' : 'Play folding sequence'); }
-function setCrease(value: boolean) { scene.creaseMode = value; get('custom-crease').classList.toggle('active', value); get('custom-crease').setAttribute('aria-pressed', String(value)); get('stage-note').innerHTML = `<span class="pulse"></span>${value ? 'Draw a line across the paper. The smaller side lifts.' : 'Drag a flap to fold it.'}`; if (value) hideCreaseOptions(); }
+function setCrease(value: boolean) { if (value) disableFlex(); scene.creaseMode = value; get('custom-crease').classList.toggle('active', value); get('custom-crease').setAttribute('aria-pressed', String(value)); get('stage-note').innerHTML = `<span class="pulse"></span>${value ? 'Draw a line across the paper. The smaller side lifts.' : 'Drag a flap to fold it.'}`; if (value) hideCreaseOptions(); }
+function syncFlexControls() {
+  const active = scene.flexMode && scene.flex.active;
+  const btn = get<HTMLButtonElement>('flex-mode');
+  btn.classList.toggle('active', active);
+  btn.setAttribute('aria-pressed', String(active));
+  btn.disabled = flexPending || scene.tunnel;
+  get('flex-panel').hidden = !active;
+  get<HTMLSelectElement>('flex-weights').value = flexWeightPreset;
+  if (!active) {
+    get('flex-stats').textContent = '';
+    return;
+  }
+  const t = scene.flex.telemetry;
+  const backendLabel = t.backend === 'webgpu' ? 'WebGPU' : 'CPU';
+  const strainLabel = t.exploded ? `UNSTABLE (${t.edgeStrainRmsPct.toFixed(1)}%)` : `${t.edgeStrainRmsPct.toFixed(2)}% strain`;
+  get('flex-stats').textContent = `${backendLabel} · ${t.lastStepMs.toFixed(1)} ms · ${strainLabel} · ${t.wingDispMaxMm.toFixed(1)} mm`;
+}
+function disableFlex() {
+  if (!scene.flexMode && !scene.flex.active) return;
+  scene.exitFlex();
+  syncFlexControls();
+  updateUI();
+}
+async function setFlexMode(
+  enabled: boolean,
+  options?: { weightPreset?: FlexWeightPreset; preferredBackend?: FlexBackendKind },
+) {
+  if (!enabled) {
+    disableFlex();
+    return;
+  }
+  if (flexPending) return;
+  flexPending = true;
+  if (options?.weightPreset) flexWeightPreset = options.weightPreset;
+  setPlaying(false);
+  if (scene.creaseMode) setCrease(false);
+  if (scene.tunnel) setMode(false);
+  if (scene.exploded) {
+    scene.exploded = 0;
+    get('explode').classList.remove('active');
+    get('explode').setAttribute('aria-pressed', 'false');
+  }
+  syncFlexControls();
+  try {
+    const telemetry = await scene.enterFlex({
+      gsm,
+      stiffness: engine.stiffness,
+      weightPreset: flexWeightPreset,
+      preferredBackend: options?.preferredBackend,
+    });
+    if (telemetry.fallbackReason) {
+      toast('WebGPU unavailable for flex solver; using CPU fallback.');
+    }
+  } catch (error) {
+    scene.exitFlex();
+    toast(error instanceof Error ? error.message : 'Live flex could not start.');
+  } finally {
+    flexPending = false;
+    syncFlexControls();
+    updateUI();
+  }
+}
 function hideCreaseOptions() { get('crease-options').hidden = true; }
 let renderedCrease = '';
 /** The newest crease, while you are on it, shows which flaps can lift without tearing, its side, and how far it closes. */
@@ -103,7 +167,7 @@ function renderCreaseOptions() {
   const angle = bar.querySelector<HTMLInputElement>('.angle input')!;
   angle.oninput = () => { const d = Number(angle.value); bar.querySelector('.angle output')!.textContent = d === 180 ? 'flat' : `${d}°`; };
   angle.onchange = () => { setPlaying(false); const result = engine.retune({ angle: Number(angle.value) * Math.PI / 180 }); if (typeof result === 'string') toast(result); updateSettings(); };
-  bar.querySelector<HTMLButtonElement>('[data-remove]')!.onclick = () => { setPlaying(false); engine.removeLast(); updateSettings(); toast('Crease removed.'); };
+  bar.querySelector<HTMLButtonElement>('[data-remove]')!.onclick = () => { setPlaying(false); engine.removeLast(); updateSettings(); updateUI(); toast('Crease removed.'); };
 }
 function updateSettings() {
   document.querySelectorAll<HTMLButtonElement>('[data-design]').forEach(b => { const selected = b.dataset.design === engine.design; b.classList.toggle('selected', selected); b.setAttribute('aria-pressed', String(selected)); });
@@ -121,7 +185,7 @@ function updateSettings() {
 }
 function updateUI() {
   const empty = engine.folds.length === 0;
-  get('stage-note').lastChild!.textContent = scene.creaseMode ? 'Draw a line across the paper. The smaller side lifts.' : empty ? 'Draw a crease to start folding.' : 'Drag a flap to fold it.';
+  get('stage-note').lastChild!.textContent = scene.flexMode ? 'Drag a wing to flex it.' : scene.creaseMode ? 'Draw a line across the paper. The smaller side lifts.' : empty ? 'Draw a crease to start folding.' : 'Drag a flap to fold it.';
   const i = Math.min(Math.floor(engine.target), engine.folds.length - 1), done = engine.target >= engine.folds.length - .001;
   get('step-count').textContent = empty ? 'FLAT SHEET' : done ? 'COMPLETE' : `FOLD ${String(i + 1).padStart(2, '0')} / ${String(engine.folds.length).padStart(2, '0')}`;
   get('step-name').textContent = empty ? 'Your blank sheet' : done ? 'Finished' : engine.folds[i].name;
@@ -138,19 +202,21 @@ function updateUI() {
   get<HTMLButtonElement>('custom-crease').disabled = scene.tunnel || !engine.canCrease();
   get<HTMLButtonElement>('custom-crease').title = engine.canCrease() ? 'Draw a new crease on the flat paper' : 'No flat paper left to crease here';
   const last = engine.folds[engine.folds.length - 1];
-  get('crease-options').hidden = scene.tunnel || scene.creaseMode || !last?.name.startsWith(CUSTOM) || engine.target < engine.folds.length - 1 + 1e-6;
+  get('crease-options').hidden = scene.tunnel || scene.creaseMode || scene.flexMode || !last?.name.startsWith(CUSTOM) || engine.target < engine.folds.length - 1 + 1e-6;
   get<HTMLButtonElement>('new-sheet').disabled = scene.tunnel;
+  if (scene.flexMode) syncFlexControls();
 }
 scene.onFold = value => { setPlaying(false); engine.seek(value); };
 scene.onRelease = value => engine.seek(value);
 scene.onInteract = () => setPlaying(false);
-scene.onCrease = (a, b) => { const result = engine.addFold(a, b); if (typeof result === 'string') { toast(result); return; } setCrease(false); scene.view(); updateSettings(); audio.crease(.7); toast(result.length > 1 ? 'Crease added. Choose what lifts, then drag the flap.' : 'Crease added. Drag the flap or scrub the timeline.'); };
-get('progress').addEventListener('input', event => { setPlaying(false); setCrease(false); engine.seek(Number((event.target as HTMLInputElement).value), true); });
-get('play').onclick = () => { setCrease(false); if (!playing && engine.target >= engine.folds.length - .01) engine.seek(0, true); setPlaying(!playing); };
-get('next').onclick = () => { setPlaying(false); engine.seek(Math.floor(engine.target + .001) + 1); };
-get('undo').onclick = () => { setPlaying(false); engine.seek(Math.max(0, Math.ceil(engine.target - .001) - 1)); };
-get('new-sheet').onclick = () => { setPlaying(false); setCrease(false); engine.setDesign(engine.design); updateSettings(); toast('Fresh sheet.'); };
+scene.onCrease = (a, b) => { const result = engine.addFold(a, b); if (typeof result === 'string') { toast(result); return; } setCrease(false); scene.view(); updateSettings(); updateUI(); audio.crease(.7); toast(result.length > 1 ? 'Crease added. Choose what lifts, then drag the flap.' : 'Crease added. Drag the flap or scrub the timeline.'); };
+get('progress').addEventListener('input', event => { disableFlex(); setPlaying(false); setCrease(false); engine.seek(Number((event.target as HTMLInputElement).value), true); });
+get('play').onclick = () => { disableFlex(); setCrease(false); if (!playing && engine.target >= engine.folds.length - .01) engine.seek(0, true); setPlaying(!playing); };
+get('next').onclick = () => { disableFlex(); setPlaying(false); engine.seek(Math.floor(engine.target + .001) + 1); };
+get('undo').onclick = () => { disableFlex(); setPlaying(false); engine.seek(Math.max(0, Math.ceil(engine.target - .001) - 1)); };
+get('new-sheet').onclick = () => { disableFlex(); setPlaying(false); setCrease(false); engine.setDesign(engine.design); updateSettings(); toast('Fresh sheet.'); };
 get('custom-crease').onclick = () => {
+  disableFlex();
   setPlaying(false);
   if (scene.creaseMode) { setCrease(false); return; }
   engine.seek(engine.step(), true);
@@ -160,22 +226,28 @@ get('custom-crease').onclick = () => {
 };
 get('orbit').onclick = () => scene.view();
 get('top').onclick = () => scene.view(true);
-get('explode').onclick = () => { scene.exploded = scene.exploded ? 0 : 1; get('explode').classList.toggle('active', !!scene.exploded); get('explode').setAttribute('aria-pressed', String(!!scene.exploded)); if (scene.exploded) toast('Layers separated. Turn off to fold again.'); };
-get('roll').onclick = () => { scene.roll = (scene.roll + 1) % 4; };
+get('explode').onclick = () => { if (!scene.exploded) disableFlex(); scene.exploded = scene.exploded ? 0 : 1; get('explode').classList.toggle('active', !!scene.exploded); get('explode').setAttribute('aria-pressed', String(!!scene.exploded)); if (scene.exploded) toast('Layers separated. Turn off to fold again.'); };
+get('roll').onclick = () => { scene.roll = (scene.roll + 1) % 4; if (scene.flexMode) void setFlexMode(true); };
 get('sound').onclick = () => { audio.unlock(); audio.setEnabled(!audio.enabled); syncSound(); if (audio.enabled) audio.crease(.6); };
 function syncSound() { get('sound').innerHTML = icon(audio.enabled ? 'sound' : 'muted'); get('sound').setAttribute('aria-pressed', String(audio.enabled)); get('sound').classList.toggle('active', !audio.enabled); get('sound').title = audio.enabled ? 'Paper sounds on' : 'Paper sounds off'; }
 syncSound();
 get('wireframe').onclick = () => { scene.setWireframe(!scene.wireframe); get('wireframe').classList.toggle('active', scene.wireframe); get('wireframe').setAttribute('aria-pressed', String(scene.wireframe)); };
-document.querySelectorAll<HTMLButtonElement>('[data-design]').forEach(b => b.onclick = () => { setPlaying(false); setCrease(false); setMode(false); engine.setDesign(b.dataset.design as Design); updateSettings(); });
+document.querySelectorAll<HTMLButtonElement>('[data-design]').forEach(b => b.onclick = () => { disableFlex(); setPlaying(false); setCrease(false); setMode(false); engine.setDesign(b.dataset.design as Design); updateSettings(); });
 document.querySelectorAll<HTMLButtonElement>('[data-paper]').forEach(b => b.onclick = () => { paper = b.dataset.paper!; scene.setPaper(paper); updateSettings(); });
-get('stock').onchange = () => { gsm = Number(get<HTMLSelectElement>('stock').value); updateSettings(); };
-get('stiffness').oninput = () => { engine.stiffness = Number(get<HTMLInputElement>('stiffness').value); get('stiffness-value').textContent = String(engine.stiffness); };
+get('stock').onchange = () => { gsm = Number(get<HTMLSelectElement>('stock').value); if (scene.flexMode) scene.flex.setMaterial({ gsm, stiffness: engine.stiffness }); updateSettings(); };
+get('stiffness').oninput = () => { engine.stiffness = Number(get<HTMLInputElement>('stiffness').value); get('stiffness-value').textContent = String(engine.stiffness); if (scene.flexMode) scene.flex.setMaterial({ gsm, stiffness: engine.stiffness }); };
+get('flex-mode').onclick = () => { void setFlexMode(!scene.flexMode); };
+get('flex-weights').onchange = () => { flexWeightPreset = get<HTMLSelectElement>('flex-weights').value as FlexWeightPreset; if (scene.flexMode) void setFlexMode(true, { weightPreset: flexWeightPreset }); };
+get('flex-impulse').onclick = () => { if (scene.flexMode && scene.flex.active) scene.flex.pulseWingFlex(0.025, 20, 120); };
+get('flex-reset').onclick = () => { if (scene.flexMode && scene.flex.active) { scene.flex.resetPose(); syncFlexControls(); } };
 function setMode(tunnel: boolean) {
+  if (tunnel) disableFlex();
   scene.tunnel = tunnel; setCrease(false); setPlaying(false);
   if (tunnel) { engine.seek(engine.folds.length); scene.view(); }
   get('tunnel-panel').hidden = !tunnel; get('viewport').classList.toggle('is-tunnel', tunnel);
   for (const [id, active] of [['studio-mode', !tunnel], ['tunnel-mode', tunnel]] as const) { get(id).classList.toggle('active', active); get(id).setAttribute('aria-pressed', String(active)); }
   get('stage-note').hidden = tunnel;
+  syncFlexControls();
   updateUI();
 }
 get('studio-mode').onclick = () => setMode(false);
@@ -190,13 +262,14 @@ get('import-file').onchange = async () => {
   const input = get<HTMLInputElement>('import-file'), file = input.files?.[0]; if (!file) return;
   try {
     if (file.size > 100_000) throw new Error('Design file is too large.');
+    disableFlex();
     const data = engine.restore(JSON.parse(await file.text())); paper = ['ivory','blue','coral','sage'].includes(data.paper) ? data.paper : 'ivory'; gsm = [70,80,120].includes(data.gsm) ? data.gsm : 80;
     scene.setPaper(paper); setMode(false); updateSettings(); toast('Design opened.');
   } catch (error) { toast(error instanceof Error ? error.message : 'Could not open that design.'); } finally { input.value = ''; }
 };
 window.addEventListener('keydown', e => { if ((e.target as HTMLElement).matches('input,select,button,a') || e.ctrlKey || e.metaKey || scene.tunnel) return; if (e.code === 'Space') { e.preventDefault(); get('play').click(); } if (e.key === 'ArrowRight') get('next').click(); if (e.key === 'ArrowLeft') get('undo').click(); });
 updateSettings(); updateUI();
-if (import.meta.env.DEV) Object.assign(window, { studio: { engine, scene, audio, updateUI, updateSettings } });
+if (import.meta.env.DEV) Object.assign(window, { studio: { engine, scene, audio, updateUI, updateSettings, setFlexMode, exportHandoff: () => scene.exportHandoff(gsm, paper) } });
 async function start() {
   try {
     await scene.init(); get('backend').innerHTML = `<span class="dot"></span> ${scene.backend} / TSL paper`; get('loading').remove();
