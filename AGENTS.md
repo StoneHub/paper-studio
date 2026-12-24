@@ -7,6 +7,7 @@ Interactive 3D paper-folding web app (Three.js + Vite + TypeScript; integrating 
 - Build & typecheck: `npm run build`
 - Unit tests: `npm test`
 - Browser regressions: `npm run test:browser`
+- Paper weights trainer (Apple Silicon, Python): `cd trainer && uv run pytest`; see `trainer/README.md`
 
 ## Conventions
 - Include before/after screenshots or short captures on visual/physics PRs.
