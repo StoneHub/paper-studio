@@ -2,7 +2,7 @@
  * Geometry bridge from `PaperEngine` rigid convex panels to a welded, subdivided,
  * manifold cloth mesh in SI meters for `nedo-web-sim@0.5.0` and external stage handoff.
  *
- * Coordinate contract (matches `PaperEngine.ts` and `nedo-paper-trainer/paper_mesh.py`):
+ * Coordinate contract (matches `PaperEngine.ts` and `trainer/src/nedo_paper/paper_mesh.py`):
  * - Flat A4 sheet lies in XZ (`y = 0`, `+Y` normal), world bounds `x in [-1, 1]`, `z in [-1.414, 1.414]`.
  * - Uniform physical scale: `WORLD_TO_METERS = 0.105` m/world-unit (`2.0 * 0.105 = 0.210 m` A4 width,
  *   `2.828 * 0.105 = 0.29694 m` ≈ `0.297 m` A4 height).
