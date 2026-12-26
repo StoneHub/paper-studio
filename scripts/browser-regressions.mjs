@@ -23,8 +23,6 @@ try {
   browser = await chromium.launch({ channel: 'chromium', headless: true, ...(process.env.CHROMIUM_EXECUTABLE_PATH && { executablePath: process.env.CHROMIUM_EXECUTABLE_PATH }) });
   report.browser = browser.version();
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
-  // Remote fonts are unrelated to the document tests; use the app's documented local fallback.
-  await context.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }));
   const page = await context.newPage();
   page.on('pageerror', error => report.pageErrors.push(error.message));
   page.on('console', message => { if (message.type() === 'error') report.consoleErrors.push(message.text()); });
