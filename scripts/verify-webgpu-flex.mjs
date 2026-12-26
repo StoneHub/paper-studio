@@ -54,7 +54,6 @@ try {
   report.browser = browser.version();
 
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
-  await context.route('https://fonts.googleapis.com/**', route => route.fulfill({ contentType: 'text/css', body: '' }));
   const page = await context.newPage();
   page.on('pageerror', err => report.pageErrors.push(err.message));
   page.on('console', msg => {
