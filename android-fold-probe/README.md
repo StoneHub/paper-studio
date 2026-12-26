@@ -30,7 +30,7 @@ This repo target is quick first-run validation on a physical Galaxy Fold6 (or fo
 
 1. Open Android Studio.
 2. **Open** this folder:
-   `/Users/monroe/Developer/Scratch/paper plane/android-fold-probe`
+   `android-fold-probe` (in this repo)
 3. Wait for Gradle sync. If prompted:
    - apply recommended plugin/SDK updates
    - re-sync
